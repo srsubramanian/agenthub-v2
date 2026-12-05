@@ -34,9 +34,9 @@ actions, the brain, time travel UI, SSO, deployment.
 
 ## Design notes
 
-- [Index and status of all design docs](docs/README.md)
-- [Ambient agents roadmap](docs/ambient-agents.md): where the agents are and the order of next steps.
-- [Brain schema](docs/brain-schema.md): how the hub remembers what people teach it (design only).
 - [Claude locally](docs/claude-locally.md): run the chat bar and agents on Claude with `ant auth login` or your own API key.
 - [Hub runner](docs/hub-runner.md): running allowlisted, versioned skills on a person's laptop (local example built).
 - [Prod validation](docs/prod-validation.md): running the Playwright prod regression suite on a local machine (results and artifacts built).
+- [Index and status of all design docs](docs/README.md)
+- [Ambient agents roadmap](docs/ambient-agents.md): where the agents are and the order of next steps.
+- [Brain schema](docs/brain-schema.md): how the hub remembers what people teach it (design only).
