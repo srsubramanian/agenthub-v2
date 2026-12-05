@@ -16,7 +16,7 @@ The OTP is the deciding constraint, so this design has two stages:
 - **Now: a person supplies the OTP.** The suite runs where that person is, through the hub runner
   (or a stopgap job), and pauses for the code.
 - **Once mailbox API access lands: the suite reads the OTP itself.** At that point nothing ties it
-  to a person's machine, and it can most likely move to a normal headless job (see section 7).
+  to a person's machine, and it can most likely move to a normal headless job (see section 8).
 
 ## Recommendation in one paragraph
 
