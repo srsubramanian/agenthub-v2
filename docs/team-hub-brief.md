@@ -8,7 +8,7 @@ Dec 4, 2026 · subra
 
 ## Vision
 
-Team Hub is one living canvas where 13 application teams and leadership see what is happening now: deployments, testing, risks, incidents and decisions. There are no fixed pages to navigate. Ambient agents watch the team's systems, and the canvas reshapes itself around what matters at this moment.
+Team Hub is one living canvas where application teams and their leadership see what is happening now: deployments, testing, risks, incidents and decisions. There are no fixed pages to navigate. Ambient agents watch the team's systems, and the canvas reshapes itself around what matters at this moment.
 
 Design principles:
 
@@ -27,7 +27,7 @@ Five audiences use the same canvas through different lenses (Me, My teams, Leade
 | --- | --- |
 | Engineers | What deploys when, which version is in which environment, who owns what, how to debug |
 | Leads and QA | Release readiness, test progress, blockers, what other teams need from them |
-| Release manager | All 13 teams on one calendar, conflicts, gates, the live deployment window |
+| Release manager | Every team's releases on one calendar, conflicts, gates, the live deployment window |
 | On-call and support | Open incidents, recent changes, who to page, status-update drafts |
 | Leadership | Trends, not detail: change failure rate, error budget, blocker age, on-time releases, top risks |
 
@@ -104,7 +104,7 @@ team-hub/
 - Per-folder `CLAUDE.md` files load only when Claude works in that folder; path-scoped rules load only for matching files.
 - `settings.json` permissions and hooks are enforced; `CLAUDE.md` and rules are guidance. Non-negotiable deny rules go in managed settings.
 - Settings are not inherited from parent folders, so a subfolder you start Claude from needs its own deny rules.
-- Keep it efficient: review `CLAUDE.md` changes in pull requests, prune after major model releases, retire unused skills, and package cross-repo conventions for all 13 teams as an internal plugin.
+- Keep it efficient: review `CLAUDE.md` changes in pull requests, prune after major model releases, retire unused skills, and package conventions shared across repos as an internal plugin.
 
 ## Guardrails
 

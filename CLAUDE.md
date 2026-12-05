@@ -1,12 +1,12 @@
 # Team Hub
 
-Team Hub is one living canvas for 13 application teams and leadership. Ambient agents watch systems
+Team Hub is one living canvas for application teams and their leadership. Ambient agents watch systems
 of record (Jira, CI/CD, change tickets, test runs, alerts, Snowflake) and post cards, inbox items and
 review requests. The canvas sorts cards by urgency, so it reshapes itself around what matters now.
 
 Phase 1 pilot: Briefing and Release agents, read-only, team canvas and inbox.
 
-**Scope today: one team.** The 13-team and leadership views are the goal, not the current build.
+**Scope today: one team.** Multi-team and leadership views may come later; they are not the current build.
 Design every screen, agent and query for one team (`payments-core` in demo data). Keep `team` as a
 parameter, but do not build cross-team or leadership views until asked.
 
