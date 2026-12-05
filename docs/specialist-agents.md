@@ -224,7 +224,7 @@ Rules:
 - **Audited both ways:** `consult.asked` (asker) and `consult.answered`, `consult.refused` or
   `consult.timeout` (answerer or bus), all carrying the root event key (section 7).
 
-**Transport (proposed): a direct call inside the worker now, events when a process boundary needs
+**Transport (decided by subra, 2026-12-05): a direct call inside the worker now, events when a process boundary needs
 it.** All agents run in one worker process, so the first bus calls the answering function directly
 and records both audit rows. The interface (`ConsultBus.ask`) hides this. Two hub-only event types,
 `AgentAsked` and `AgentAnswered`, are reserved for the second transport, which the chat hub agent
@@ -373,8 +373,8 @@ Asked one at a time. Until answered, the build follows the option marked propose
 
 1. ~~How much Claude chooses inside a specialist.~~ **Decided (subra, 2026-12-05):** code calls
    tools and rules decide; a bounded `investigate` step adds cited, hint-only findings (2a).
-2. **How agents ask each other.** Proposed: direct typed call inside the worker now, hub-only
-   events when the chat hub agent needs to cross the process boundary.
+2. ~~How agents ask each other.~~ **Decided (subra, 2026-12-05):** direct typed call inside the
+   worker now, hub-only events when the chat hub agent needs to cross the process boundary.
 3. **Who owns the incident card.** Proposed: the orchestrator; the Ops watch alert card folds into
    a link; the Release card stays and links.
 4. **Correlation rule numbers:** sev1 and sev2 only, 120 minutes. Tuned in shadow mode.
