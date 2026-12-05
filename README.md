@@ -16,3 +16,7 @@ make web                      # http://localhost:5173, canvas shows the posted c
 
 See `CLAUDE.md` for the repo map, rules and Claude Code setup. Status: skeleton. Phase 1 (Briefing
 and Release agents, read-only) builds on this; real connectors wait on the systems-of-record decision.
+
+## Design notes
+
+- [Hub runner](docs/hub-runner.md): running allowlisted skills on a person's laptop (planned iteration).
