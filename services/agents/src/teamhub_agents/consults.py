@@ -83,7 +83,10 @@ class ConsultBus:
         try:
             request = question.request.model_validate(args)
         except ValidationError as exc:
-            raise refuse(f"bad arguments ({exc.error_count()})") from exc
+            # Arguments are often built from outside data (a service name). Refuse the question,
+            # but as a missing answer: a strange value must not cost the team its card.
+            refuse(f"bad arguments ({exc.error_count()})")
+            return None
 
         detail = {"q": name, "args": request.model_dump(mode="json")}
         to = question.answered_by.value

@@ -108,3 +108,27 @@ def test_a_system_that_does_not_answer_is_a_failure_not_an_empty_result(sink):
     (entry,) = sink.entries
     assert (entry.actor, entry.action) == ("tool-gateway", "tool.failed")
     assert "TimeoutError" in entry.detail["error"]
+
+
+def test_agents_cannot_read_review_decisions_or_hub_only_events_back(sink):
+    from teamhub_shared.tools import MemoryEventHistory, history_backends
+
+    gateway = ToolGateway(history_backends(MemoryEventHistory()))
+    agent = gateway.for_agent("ops_watch", TEAM, ("hub.recent_events",))
+    assert agent.call("hub.recent_events", types=["DeployFinished"]).items == []
+    for kind in ("ReviewDecided", "IncidentOpened"):
+        with pytest.raises(ToolRefused, match="bad arguments"):
+            agent.call("hub.recent_events", types=[kind])
+
+
+def test_a_full_page_of_events_is_unknown_not_no_events(sink):
+    import httpx
+    from teamhub_shared import sample_events
+    from teamhub_shared.tools import ApiEventHistory, history_backends
+
+    page = [sample_events.build(True).model_dump(mode="json") for _ in range(ApiEventHistory.PAGE)]
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=page)))
+    gateway = ToolGateway(history_backends(ApiEventHistory("http://hub", client)))
+    agent = gateway.for_agent("release", TEAM, ("hub.recent_events",))
+    with pytest.raises(ToolFailed):  # 200 builds in the window: an older deploy may be hidden
+        agent.call("hub.recent_events", types=["DeployFinished"], minutes=120)

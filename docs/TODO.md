@@ -31,6 +31,17 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 - [ ] The worker's `CHECKPOINT_TYPES` misses `Area`, `Status`, `Tone` and `CardAction`, so a
   restored paused run logs "Blocked deserialization" for them.
 
+**Agent framework (from the 2026-12-05 security check of the specialist agents)**
+- [ ] A `ReviewDecided` put straight on the queue or bus (not through the API) is trusted if it
+  names the hub, the approver and the open draft. Have the worker check the decision against the
+  hub's review record, or have the API sign it. Needs queue or bus write access to exploit.
+- [ ] `hub.recent_events` lets an agent read any outside event type. Add allowed types per agent.
+- [ ] Make `AgentTools` and `AgentAsk` closed objects (no reachable gateway or bus), and add a CI
+  check that graphs never touch `_backends`, `_bus` or `tools_for`.
+- [ ] Accept events only for known teams (one team today; `team` comes from the event).
+- [ ] Emitted events live in the dispatcher's memory during a chain. Retried on redelivery today;
+  move them to an outbox table or the bus when the worker runs as more than one instance.
+
 ## Medium
 
 - [ ] 10. Save the resolved values of data refs with each card version, so old versions show the
@@ -42,6 +53,8 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 
 - [ ] Real sign-in (SSO): depends on portal shell or standalone.
 - [ ] The executor for approved actions: depends on approvers per review type.
+- [ ] Approver for `suggest_rollback`: today the on-call handle, else `TEAMHUB_DEFAULT_APPROVER`.
+  Part of approvers per review type.
 
 ## Done
 

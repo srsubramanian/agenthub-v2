@@ -43,11 +43,17 @@ def test_the_real_specs_keep_the_contract():
 
 def test_registry_routes_and_schedules_come_from_the_specs():
     # Quality is off: it has no graph yet.
-    assert set(REGISTRY) == {AgentName.briefing, AgentName.release, AgentName.ops_watch}
+    assert set(REGISTRY) == {
+        AgentName.briefing,
+        AgentName.release,
+        AgentName.ops_watch,
+        AgentName.incident,
+    }
     assert {r.name for r in ROUTES} == {
         "release.change-signals",
         "quality.unlinked-runs",
         "ops_watch.alerts",
+        "incident.suspected",
         "review.decided",
     }
     assert sorted((t.agent, t.spec) for t in SCHEDULES) == [
@@ -71,7 +77,9 @@ def _orchestrator(**changes) -> AgentSpec:
         ([replace(RELEASE, owner="briefing")], "owner is an agent"),
         ([replace(RELEASE, version="v2")], "not MAJOR.MINOR.PATCH"),
         ([_orchestrator(tools=("ci.recent_runs",))], "an orchestrator has no tools"),
-        ([_orchestrator(emits=(EventType.alert_fired,))], "an orchestrator emits no events"),
+        ([_orchestrator(emits=(EventType.incident_closed,))], "an orchestrator emits no events"),
+        ([replace(RELEASE, emits=(EventType.alert_fired,))], "may not emit AlertFired"),
+        ([replace(RELEASE, emits=(EventType.review_decided,))], "may not emit ReviewDecided"),
         (
             [replace(RELEASE, investigate=True, investigate_tools=("alerts.open",))],
             "subset of tools",

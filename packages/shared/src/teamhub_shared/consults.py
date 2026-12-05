@@ -47,6 +47,32 @@ class RecentChanges(BaseModel):
     sources: list[Source] = Field(default_factory=list, max_length=40)
 
 
+class OpenAlertsRequest(_Request):
+    service: str | None = Field(default=None, max_length=80)
+    since_minutes: int = Field(default=240, ge=1, le=1440)
+
+
+class AlertSummary(BaseModel):
+    id: str
+    severity: str
+    title: str
+    service: str | None = None
+    since: datetime | None = None
+
+
+class OnCallSummary(BaseModel):
+    name: str
+    handle: str | None = None
+
+
+class OpenAlerts(BaseModel):
+    """Alerts that are firing now for a service (or the team), and who is on call."""
+
+    alerts: list[AlertSummary] = Field(default_factory=list, max_length=20)
+    on_call: OnCallSummary | None = None
+    sources: list[Source] = Field(default_factory=list, max_length=40)
+
+
 @dataclass(frozen=True)
 class Question:
     name: str
@@ -57,5 +83,8 @@ class Question:
 
 QUESTIONS: dict[str, Question] = {
     q.name: q
-    for q in (Question("recent_changes", AgentName.release, RecentChangesRequest, RecentChanges),)
+    for q in (
+        Question("recent_changes", AgentName.release, RecentChangesRequest, RecentChanges),
+        Question("open_alerts", AgentName.ops_watch, OpenAlertsRequest, OpenAlerts),
+    )
 }

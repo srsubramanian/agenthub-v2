@@ -1,14 +1,14 @@
 # services/agents
 
 The agent worker process. Five ambient LangGraph agents are planned (Release, Quality, Ops watch,
-Knowledge, Briefing). **Briefing**, **Release** and **Ops watch** exist; Quality and Knowledge
-are names in `AgentName` with no graph yet (`docs/ambient-agents.md` has the order).
+Knowledge, Briefing). **Briefing**, **Release**, **Ops watch** and the **incident orchestrator**
+exist; Quality and Knowledge are names in `AgentName` with no graph yet (`docs/ambient-agents.md` has the order).
 Read `.claude/rules/agent-safety.md` before changing anything here.
 
 `docs/specialist-agents.md` is the design for how agents fit together. Built: the agent contract
-(`AgentSpec`), the tool gateway with per-agent allowlists over connector tools, and typed
-questions between agents. Not built yet: MCP servers behind the gateway, the incident
-orchestrator, the investigate step. Do not add tools, MCP clients or
+(`AgentSpec`), the tool gateway with per-agent allowlists over connector tools, typed
+questions between agents, and the incident orchestrator. Not built yet: MCP servers behind
+the gateway, the investigate step. Do not add tools, MCP clients or
 agent-to-agent calls outside that design.
 
 ## Layout
@@ -30,6 +30,12 @@ agent-to-agent calls outside that design.
 - `dispatch.py`: one event -> wakes: dedupe with the wake ledger (`ledger.py`), audit
   `trigger.received`, run the graph on the thread, post the card and request or withdraw the review
   (`outbox.py`). `ReviewDecided` resumes the paused run. `sources.py`: local pull or SQS.
+- **Emitted events:** a graph may return `emit: [{type, data}]` with hub-only event types its
+  spec lists (`emits`). The dispatcher builds the event (key fixed by type, thread and cause),
+  audits `event.emitted` and handles it in the same call. `announces` in a spec is an event the
+  dispatcher itself publishes after that agent's card is posted. Hub-only incident events that
+  arrive from outside are refused. Checkpoints are keyed `team:agent:thread`
+  (`dispatch.checkpoint_config`), so agents never share state.
 - `worker.py`: process entrypoint. `--agent briefing --team X` runs once (schedules);
   `--listen --post-to URL` is the ambient mode; `--event FILE` handles one event.
   See `docs/event-layer.md`.
@@ -81,7 +87,11 @@ posts them. Builders take `build_graph(ctx)`.
   choose urgency, an approver or an action.
 - **Cards come from the catalog.** Build `parts` from `teamhub_shared.parts` and cite at least one
   `Source` per card. Set `owner` when the subject has one. Do not use `Card.body`.
-- **One card per agent per thread.** Update the card for a thread; never post a second one.
+- **One card per agent per thread.** Update the card for a thread; never post a second one. The
+  dispatcher refuses a run that returns two cards, or a card for another thread or team.
+- **Nobody writes on another agent's card.** The orchestrator composes its own card from answers;
+  each specialist folds or links its own card when told the incident card is up.
+- **An orchestrator has no tools and emits nothing.** It only asks, and may draft a Review.
 - **Audit every read, conclusion and proposal**, and every wake, including
   the ones that were skipped or duplicates. The dispatcher binds `agent_version` and `cause` (the
   event key that started the chain) onto every record of a wake (`audit.bind`).

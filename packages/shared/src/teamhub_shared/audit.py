@@ -9,6 +9,8 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
+from teamhub_shared.parts import redact_secrets
+
 log = logging.getLogger(__name__)
 
 REDACT_KEYS = frozenset({"pan", "card_number", "cvv", "password", "token", "secret", "api_key"})
@@ -75,15 +77,23 @@ def get_sink() -> AuditSink:
     return _sink
 
 
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return redact(value)
+    if isinstance(value, list):
+        return [_redact_value(v) for v in value]
+    if isinstance(value, str):
+        return redact_secrets(value)
+    return value
+
+
 def redact(detail: Mapping[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in detail.items():
         if key.lower() in REDACT_KEYS:
             out[key] = "[redacted]"
-        elif isinstance(value, Mapping):
-            out[key] = redact(value)
         else:
-            out[key] = value
+            out[key] = _redact_value(value)
     return out
 
 

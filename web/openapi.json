@@ -2155,6 +2155,7 @@
           "ops_watch",
           "knowledge",
           "briefing",
+          "incident",
           "assistant"
         ],
         "title": "AgentName"
@@ -3295,7 +3296,10 @@
           "TicketMoved",
           "AlertFired",
           "AlertResolved",
-          "ReviewDecided"
+          "ReviewDecided",
+          "IncidentSuspected",
+          "IncidentOpened",
+          "IncidentClosed"
         ],
         "title": "EventType",
         "description": "What happened. Doubles as the EventBridge ``detail-type``."

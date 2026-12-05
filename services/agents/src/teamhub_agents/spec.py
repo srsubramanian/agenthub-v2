@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 from teamhub_shared.consults import QUESTIONS, Question
 from teamhub_shared.models import (
+    HUB_ONLY_EVENTS,
     AgentName,
     Area,
     Card,
@@ -69,7 +70,9 @@ class AgentSpec:
     asks: tuple[str, ...] = ()  # questions it may ask (teamhub_shared.consults.QUESTIONS)
     # question name -> answer(tools, request, thread_id): read-only, deterministic, asks nobody
     answers: Mapping[str, Callable[..., Any]] = field(default_factory=dict)
-    emits: tuple[EventType, ...] = ()  # hub events its rules may emit (not built yet)
+    emits: tuple[EventType, ...] = ()  # hub-only events its rules may emit
+    # waking event type -> event the dispatcher (not the agent) publishes once the card is posted
+    announces: Mapping[EventType, EventType] = field(default_factory=dict)
     card_kinds: tuple[CardKind, ...] = ()
     areas: tuple[Area | None, ...] = ()  # None: a card with no area (the briefing)
     reviews: tuple[ReviewRule, ...] = ()
@@ -88,6 +91,7 @@ class AgentSpec:
             "asks": sorted(self.asks),
             "answers": sorted(self.answers),
             "emits": sorted(t.value for t in self.emits),
+            "announces": sorted(t.value for t in self.announces.values()),
             "card_kinds": sorted(k.value for k in self.card_kinds),
             "areas": sorted(a.value if a else "" for a in self.areas),
             "reviews": sorted(r.action for r in self.reviews),
@@ -110,6 +114,12 @@ def card_problem(spec: AgentSpec, card: Card) -> str | None:
         return f"card kind {card.kind.value!r} is not in the spec"
     if card.area not in spec.areas:
         return f"area {card.area.value if card.area else None!r} is not in the spec"
+    return None
+
+
+def emit_problem(spec: AgentSpec, event_type: str) -> str | None:
+    if event_type not in {t.value for t in spec.emits}:
+        return f"emitting {event_type!r} is not in the spec"
     return None
 
 
@@ -191,6 +201,9 @@ def check_specs(
             other = drafts.setdefault((rule.action, s.thread_kind), s.name)
             if other != s.name:
                 bad(s, f"{other.value} already drafts {rule.action!r} on {s.thread_kind} threads")
+        for t in (*s.emits, *s.announces.values()):
+            if t not in HUB_ONLY_EVENTS or t == EventType.review_decided:
+                bad(s, f"may not emit {t.value}: only hub-only incident events can be emitted")
         if s.status == "off":
             continue
         if s.build is None:

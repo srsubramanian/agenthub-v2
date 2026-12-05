@@ -33,13 +33,14 @@ step below.
 
 ## Where we are today
 
-Three agents exist, all in `services/agents`, all LangGraph graphs run by `teamhub_agents.worker`.
+Four agents exist, all in `services/agents`, all LangGraph graphs run by `teamhub_agents.worker`.
 
 | Agent | What it does | Data | How it starts |
 | --- | --- | --- | --- |
 | **Release** (`graphs/release.py`) | For one change (e.g. CHG-1042) it reads the change ticket and recent pipeline runs, checks the go/no-go gates (change approved, main green), scores urgency by fixed rules and posts a release card. If a gate is red before the window, it drafts `hold_release` and pauses on `interrupt()` until the named approver decides in the Inbox. | `connectors.fake.demo_systems` | `worker --agent release --ref CHG-1042`, by hand |
 | **Briefing** (`graphs/briefing.py`) | Posts the team briefing card at the top of the canvas: changes in the next 24 hours, failed runs, open alerts, with urgency from a simple formula. | Same fake systems | `worker --agent briefing`, by hand |
 | **Ops watch** (`graphs/ops_watch.py`) | For one alert it posts an incident card in Production health: severity by rule, the on-call owner, and possible related changes, which it asks Release for (it has no CI or change tools). The card closes when the alert resolves. No review drafts yet. | Same fake systems, plus the hub's own event history | `AlertFired`, `AlertResolved` |
+| **Incident orchestrator** (`graphs/incident.py`) | When Ops watch's rule says a sev1 or sev2 alert follows a production change, it composes one incident card from Ops watch's and Release's answers (it has no tools), ranks possible causes by fixed rules and drafts `suggest_rollback` for the on-call person. Ops watch folds its alert card into a link; the Release card links to the incident. | Answers from the specialists only | `IncidentSuspected`, `IncidentClosed` (emitted inside the hub) |
 
 With PR 9 (open), both agents gain a `write` node: Claude words the card, the rules still decide
 everything else. Prod validation cards and hub runner result cards come from those tools, not from

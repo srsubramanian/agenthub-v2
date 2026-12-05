@@ -270,6 +270,11 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _LONG_DIGITS = re.compile(r"\d[\d -]{11,}\d")
 
 
+def redact_secrets(text: str) -> str:
+    """Replace anything that looks like a credential value (token=..., Bearer ...)."""
+    return _SECRETS.sub(lambda m: m.group(1) + "[redacted]", text)
+
+
 def scrub(text: str, limit: int = MAX_TEXT) -> str:
     """Make test output safe for a card: no colour codes, secrets, emails or card numbers."""
     text = _ANSI.sub("", text)

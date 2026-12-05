@@ -777,7 +777,7 @@ export interface components {
          * AgentName
          * @enum {string}
          */
-        AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing" | "assistant";
+        AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing" | "incident" | "assistant";
         /**
          * AgentReview
          * @description An agent worker asks the hub to put its paused run's review in the approver's inbox.
@@ -1286,7 +1286,7 @@ export interface components {
          * @description What happened. Doubles as the EventBridge ``detail-type``.
          * @enum {string}
          */
-        EventType: "BuildFailed" | "BuildPassed" | "TestRunFinished" | "DeployFinished" | "TicketMoved" | "AlertFired" | "AlertResolved" | "ReviewDecided";
+        EventType: "BuildFailed" | "BuildPassed" | "TestRunFinished" | "DeployFinished" | "TicketMoved" | "AlertFired" | "AlertResolved" | "ReviewDecided" | "IncidentSuspected" | "IncidentOpened" | "IncidentClosed";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

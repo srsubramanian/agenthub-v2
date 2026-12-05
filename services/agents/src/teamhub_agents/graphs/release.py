@@ -58,6 +58,7 @@ class ReleaseState(TypedDict, total=False):
     # Remembered across runs of the thread (checkpointer):
     signals: dict[str, Signal]  # "build" | "tests" | "deploy" -> latest signal
     ticket_status: str | None  # from TicketMoved events; overrides the connector read
+    incident: str | None  # alert ID of an open incident this change is a possible cause of
     history: list[dict[str, str]]  # recent events: at, label, tone
     # Per run:
     change: dict[str, Any] | None
@@ -104,6 +105,10 @@ def _apply(event: HubEvent) -> tuple[str | None, Signal | None, str, str]:
         )
     if event.type == EventType.ticket_moved:
         return None, None, f"{d['key']} moved to {d['to_status']}", "info"
+    if event.type == EventType.incident_opened:
+        return None, None, f"Linked to incident {d['alert_id']} as a possible cause", "warn"
+    if event.type == EventType.incident_closed:
+        return None, None, f"Incident {d['alert_id']} closed", "good"
     return None, None, f"{event.type}", "neutral"
 
 
@@ -117,6 +122,7 @@ def build_graph(ctx: AgentContext):
         signals: dict[str, Signal] = dict(state.get("signals") or {})
         history = list(state.get("history") or [])
         ticket_status = state.get("ticket_status")
+        incident = state.get("incident")
 
         runs = []
         if change:
@@ -146,6 +152,10 @@ def build_graph(ctx: AgentContext):
                 label += " (older than what we know; ignored)"
             if event.type == EventType.ticket_moved:
                 ticket_status = event.data["to_status"]
+            if event.type == EventType.incident_opened:
+                incident = event.data["alert_id"]
+            elif event.type == EventType.incident_closed:
+                incident = None
             at = event.occurred_at.astimezone(UTC).isoformat()
             history = [*history, {"at": at, "label": label, "tone": tone}][-HISTORY:]
 
@@ -164,6 +174,7 @@ def build_graph(ctx: AgentContext):
             "signals": signals,
             "history": history,
             "ticket_status": ticket_status,
+            "incident": incident,
             "event": None,
             "decision": None,
         }
@@ -231,6 +242,16 @@ def build_graph(ctx: AgentContext):
                     "they decide.",
                 }
             )
+        if state.get("incident"):
+            parts.append(
+                {
+                    "type": "callout",
+                    "tone": "warn",
+                    "text": f"Linked incident {state['incident']}: this change reached production "
+                    "shortly before the alert. Possible cause, not confirmed. See the incident "
+                    "card in Production health.",
+                }
+            )
         if state.get("history"):
             parts.append({"type": "timeline", "events": state["history"]})
         parts.append({"type": "action_bar", "actions": ["open_detail", "ask_owner", "watch"]})
@@ -248,7 +269,8 @@ def build_graph(ctx: AgentContext):
             expires_at=change["window_end"],
             parts=parts,
             sources=[Source(system="change", ref=change["id"])]
-            + [Source(system="ci", ref=s["ref"]) for s in (build, tests) if s],
+            + [Source(system="ci", ref=s["ref"]) for s in (build, tests) if s]
+            + ([Source(system="alerts", ref=state["incident"])] if state.get("incident") else []),
         )
         audit.record(
             AGENT,

@@ -54,5 +54,7 @@ class MemoryOutbox:
         self.reviews[thread_id] = review
 
     def withdraw_review(self, agent: AgentName, thread_id: str) -> None:
-        if self.reviews.pop(thread_id, None) is not None:
+        current = self.reviews.get(thread_id)
+        if current is not None and current.agent == agent:  # only its own, as the API does
+            del self.reviews[thread_id]
             self.withdrawn.append(thread_id)

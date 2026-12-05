@@ -1,4 +1,4 @@
-.PHONY: install dev-db api worker listen event event-story test lint fmt web web-test types migrate \
+.PHONY: install dev-db api worker listen event event-story incident-story test lint fmt web web-test types migrate \
 	runner runner-skills runner-ask runner-ask-v1
 
 install:            ## Python workspace + web deps
@@ -23,6 +23,9 @@ event:              ## Fire one sample event: make event E=build-failed|build-pa
 
 event-story:        ## Fire a short release day, one event every few seconds
 	uv run python -m teamhub_shared.sample_events story
+
+incident-story:     ## Fire a deploy, an alert on the same service, then its resolve
+	uv run python -m teamhub_shared.sample_events incident-story
 
 test:
 	uv run pytest

@@ -48,7 +48,8 @@ Code both processes use: data models, connectors, the audit helper and config. N
   (`Card.body` is legacy and is not rendered; do not add new uses).
 - `Card.why` and `Card.urgency` are required. `thread_id` is a release ID, incident ID or change ticket.
 - Model changes are API contract changes: run `make types` afterwards.
-- Redact before you store: `audit.record` drops keys listed in `audit.REDACT_KEYS`.
+- Redact before you store: `audit.record` drops keys listed in `audit.REDACT_KEYS` and redacts
+  credential-looking strings. `HubEvent` redacts them in outside event data when it is accepted.
 
 Test: `uv run pytest packages/shared -q`
 

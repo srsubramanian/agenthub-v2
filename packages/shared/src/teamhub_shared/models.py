@@ -16,7 +16,14 @@ from pydantic import (
 )
 
 from teamhub_shared.edits import MAX_REQUEST, EditOp, ReviewAction, Selection
-from teamhub_shared.parts import CardAction, Part, compose_parts, looks_like_pan, scrub
+from teamhub_shared.parts import (
+    CardAction,
+    Part,
+    compose_parts,
+    looks_like_pan,
+    redact_secrets,
+    scrub,
+)
 
 __all__ = ["EditOp", "ReviewAction", "Selection"]
 
@@ -35,6 +42,7 @@ class AgentName(StrEnum):
     ops_watch = "ops_watch"
     knowledge = "knowledge"
     briefing = "briefing"
+    incident = "incident"  # the incident orchestrator: composes one card from specialists
     assistant = "assistant"  # the canvas assistant answering a person's request
 
 
@@ -704,6 +712,19 @@ class EventType(StrEnum):
     alert_fired = "AlertFired"
     alert_resolved = "AlertResolved"
     review_decided = "ReviewDecided"  # the hub itself: an approver decided an agent's review
+    # Emitted inside the hub by an agent's rules (or the dispatcher), never accepted from outside:
+    incident_suspected = "IncidentSuspected"  # Ops watch: an alert with a recent production change
+    incident_opened = "IncidentOpened"  # the dispatcher: the incident card is on the canvas
+    incident_closed = "IncidentClosed"  # Ops watch: the alert behind an incident resolved
+
+
+def _not_an_incident_id(value: str) -> str:
+    if value.startswith("INC-"):
+        raise ValueError("INC- is the hub's own prefix for incident threads")
+    return value
+
+
+AlertId = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(_not_an_incident_id)]
 
 
 class BuildData(BaseModel):
@@ -731,9 +752,9 @@ class TestRunData(BaseModel):
 
 
 class DeployData(BaseModel):
-    service: str
-    version: str
-    environment: str
+    service: str = Field(max_length=80)
+    version: str = Field(max_length=80)
+    environment: str = Field(max_length=40)
     status: Literal["succeeded", "failed", "rolled_back"]
     change_id: str | None = None
 
@@ -746,10 +767,22 @@ class TicketData(BaseModel):
 
 
 class AlertData(BaseModel):
-    alert_id: str
+    alert_id: AlertId
     severity: Literal["sev1", "sev2", "sev3", "sev4"]
-    title: str
-    service: str | None = None
+    title: str = Field(max_length=200)
+    service: str | None = Field(default=None, max_length=80)
+
+
+class IncidentData(BaseModel):
+    alert_id: AlertId
+    severity: Literal["sev1", "sev2", "sev3", "sev4"]
+    title: str = Field(max_length=200)
+    service: str | None = Field(default=None, max_length=80)
+    fired_at: datetime | None = None
+    change_id: str | None = Field(
+        default=None, description="The nearest possible related change, if there is one"
+    )
+    reasons: list[str] = Field(default_factory=list, max_length=5)
 
 
 class ReviewDecidedData(BaseModel):
@@ -775,7 +808,22 @@ DATA_MODELS: dict[EventType, type[BaseModel]] = {
     EventType.alert_fired: AlertData,
     EventType.alert_resolved: AlertData,
     EventType.review_decided: ReviewDecidedData,
+    EventType.incident_suspected: IncidentData,
+    EventType.incident_opened: IncidentData,
+    EventType.incident_closed: IncidentData,
 }
+
+HUB_SOURCE = "hub"  # the hub's own name as an event source; refused from outside callers
+
+# Only the hub itself creates these. The events API refuses them from any outside caller.
+HUB_ONLY_EVENTS = frozenset(
+    {
+        EventType.review_decided,
+        EventType.incident_suspected,
+        EventType.incident_opened,
+        EventType.incident_closed,
+    }
+)
 
 
 def _strings(value: Any) -> list[str]:
@@ -786,6 +834,16 @@ def _strings(value: Any) -> list[str]:
     if isinstance(value, list):
         return [s for v in value for s in _strings(v)]
     return []
+
+
+def _redact(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, dict):
+        return {k: _redact(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    return value
 
 
 class HubEvent(BaseModel):
@@ -821,6 +879,9 @@ class HubEvent(BaseModel):
     def _check(self) -> "HubEvent":
         typed = DATA_MODELS[self.type].model_validate(self.data)
         self.data = typed.model_dump(mode="json", exclude_none=True)
+        if self.type not in HUB_ONLY_EVENTS:
+            # Text from outside systems ends up on cards, in prompts and in the audit log.
+            self.data = _redact(self.data)
         if any(looks_like_pan(s) for s in [self.ref, self.raw_id, *_strings(self.data)]):
             raise ValueError("event looks like it holds cardholder data")
         return self
