@@ -28,6 +28,10 @@ systems of record; those belong to the agent workers.
   (presigned S3 PUTs), `/results` (the Playwright reporter posts a run; becomes a card), `/runs`,
   `/check-missed` (schedule-driven "didn't run" cards), `/artifacts?key=` (redirect to a fresh
   presigned GET). `artifacts.py`: S3 signing with the ECS task role, fake store for local runs.
+- `routes/runner.py`: hub runner (`docs/hub-runner.md`): `/v1/runner/ws` (runners connect out and
+  say hello with the skill versions they hold), `POST /requests` (pins `name@version` + digest,
+  default version from `runner-skills/registry.json`), `/skills`, `/runners`. `runner_hub.py` keeps
+  the connections (one process only). Cards and the registry live in `teamhub_shared.runner`.
 - `ws.py`: `/v1/live` WebSocket; sends `LiveEvent` envelopes.
 - `mcp_server.py`: read-only MCP tools (`list_cards`, `get_card`, `get_canvas`,
   `card_parts_catalog`) mounted at `/mcp`.

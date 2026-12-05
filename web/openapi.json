@@ -1341,6 +1341,154 @@
           }
         }
       }
+    },
+    "/v1/runner/skills": {
+      "get": {
+        "tags": [
+          "runner"
+        ],
+        "summary": "List Skills",
+        "description": "Every runner skill version with its digest, which is the default and which are allowed.",
+        "operationId": "list_skills_v1_runner_skills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillVersionInfo"
+                  },
+                  "type": "array",
+                  "title": "Response List Skills V1 Runner Skills Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runner/runners": {
+      "get": {
+        "tags": [
+          "runner"
+        ],
+        "summary": "List Runners",
+        "description": "Runners connected right now.",
+        "operationId": "list_runners_v1_runner_runners_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunnerInfo"
+                  },
+                  "type": "array",
+                  "title": "Response List Runners V1 Runner Runners Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runner/requests": {
+      "post": {
+        "tags": [
+          "runner"
+        ],
+        "summary": "Ask Runner",
+        "description": "Ask your own runner to run an allowlisted read-only skill. No version means the registry's\ndefault. The request pins the exact version and digest; your runner asks you before it runs.",
+        "operationId": "ask_runner_v1_runner_requests_post",
+        "parameters": [
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRequest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runner/requests/{request_id}": {
+      "get": {
+        "tags": [
+          "runner"
+        ],
+        "summary": "Get Request",
+        "operationId": "get_request_v1_runner_requests__request_id__get",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRequest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2642,6 +2790,48 @@
         ],
         "title": "NewNote"
       },
+      "NewRunRequest": {
+        "properties": {
+          "team": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Team"
+          },
+          "skill": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,40}$",
+            "title": "Skill"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 10,
+            "title": "Inputs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "skill"
+        ],
+        "title": "NewRunRequest",
+        "description": "A person asks for a skill to run on their own runner. No version = the registry default."
+      },
       "NotRunReason": {
         "type": "string",
         "enum": [
@@ -3058,6 +3248,111 @@
         "title": "ReviewDecision",
         "description": "What the approver sends back; resumes the paused run."
       },
+      "RunRequest": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "skill": {
+            "$ref": "#/components/schemas/SkillRef"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "requested_by": {
+            "type": "string",
+            "title": "Requested By"
+          },
+          "runner": {
+            "type": "string",
+            "title": "Runner"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "sent, confirmed, declined, rejected, done",
+            "default": "sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "skill",
+          "inputs",
+          "requested_by",
+          "runner",
+          "thread_id",
+          "card_id",
+          "expires_at"
+        ],
+        "title": "RunRequest",
+        "description": "Hub to runner. Names a pinned skill version and its digest, never a command."
+      },
+      "RunnerInfo": {
+        "properties": {
+          "runner": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Runner",
+            "description": "A label, e.g. 'subra-mac'"
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Owner",
+            "description": "Hub user the runner acts for"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Version",
+            "description": "Version of the runner program itself"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillRef"
+            },
+            "type": "array",
+            "title": "Skills",
+            "description": "Skill versions it holds"
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Connected At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runner",
+          "owner",
+          "version"
+        ],
+        "title": "RunnerInfo"
+      },
       "Selection": {
         "properties": {
           "card_id": {
@@ -3198,6 +3493,97 @@
           "card_id"
         ],
         "title": "ShowCard"
+      },
+      "SkillRef": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,40}$",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+            "title": "Version"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Digest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "digest"
+        ],
+        "title": "SkillRef",
+        "description": "A pinned skill: name, exact version and content digest."
+      },
+      "SkillVersionInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,40}$",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+            "title": "Version"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Digest"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "read",
+              "change"
+            ],
+            "title": "Mode"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default",
+            "description": "The version a request gets when it names none"
+          },
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed",
+            "description": "False once a version is withdrawn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "digest",
+          "mode",
+          "description",
+          "default",
+          "allowed"
+        ],
+        "title": "SkillVersionInfo",
+        "description": "What the hub's registry says about one version."
       },
       "Source": {
         "properties": {

@@ -1,7 +1,8 @@
-.PHONY: install dev-db api worker test lint fmt web web-test types migrate
+.PHONY: install dev-db api worker test lint fmt web web-test types migrate \
+	runner runner-skills runner-ask runner-ask-v1
 
 install:            ## Python workspace + web deps
-	uv sync
+	uv sync --all-packages
 	cd web && npm install
 
 dev-db:             ## Local Postgres + OpenSearch
@@ -34,3 +35,26 @@ migrate:            ## Apply migrations/ to TEAMHUB_DATABASE_URL
 types:              ## Regenerate web/src/api/generated from the FastAPI OpenAPI schema
 	uv run python -m teamhub_api.export_openapi > web/openapi.json
 	cd web && npm run gen:types
+
+# --- Hub runner local example (docs/hub-runner.md) ---------------------------------------------
+HUB ?= http://localhost:8000
+ME ?= priya.n
+REPO ?= .
+
+runner:             ## Start your runner: connects OUT to the API and waits (Ctrl+C stops it)
+	uv run teamhub-runner --hub $(HUB) --owner $(ME) --repo agenthub-v2=$(REPO)
+
+runner-skills:      ## Skill versions the hub knows: digest, default, allowed
+	@curl -s $(HUB)/v1/runner/skills | python3 -m json.tool
+
+runner-ask:         ## Ask your runner for repo-status at the default version
+	@curl -s -X POST $(HUB)/v1/runner/requests -H 'Content-Type: application/json' \
+	  -H 'X-Teamhub-User: $(ME)' \
+	  -d '{"team":"payments-core","skill":"repo-status","inputs":{"repo":"agenthub-v2"}}' \
+	  | python3 -m json.tool
+
+runner-ask-v1:      ## Same, pinned to the older version 1.0.0
+	@curl -s -X POST $(HUB)/v1/runner/requests -H 'Content-Type: application/json' \
+	  -H 'X-Teamhub-User: $(ME)' \
+	  -d '{"team":"payments-core","skill":"repo-status","version":"1.0.0","inputs":{"repo":"agenthub-v2"}}' \
+	  | python3 -m json.tool

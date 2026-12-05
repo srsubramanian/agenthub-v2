@@ -514,6 +514,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runner/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Skills
+         * @description Every runner skill version with its digest, which is the default and which are allowed.
+         */
+        get: operations["list_skills_v1_runner_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runner/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runners
+         * @description Runners connected right now.
+         */
+        get: operations["list_runners_v1_runner_runners_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runner/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Runner
+         * @description Ask your own runner to run an allowlisted read-only skill. No version means the registry's
+         *     default. The request pins the exact version and digest; your runner asks you before it runs.
+         */
+        post: operations["ask_runner_v1_runner_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runner/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Request */
+        get: operations["get_request_v1_runner_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1067,6 +1145,22 @@ export interface components {
             text: string;
         };
         /**
+         * NewRunRequest
+         * @description A person asks for a skill to run on their own runner. No version = the registry default.
+         */
+        NewRunRequest: {
+            /** Team */
+            team: string;
+            /** Skill */
+            skill: string;
+            /** Version */
+            version?: string | null;
+            /** Inputs */
+            inputs?: {
+                [key: string]: string;
+            };
+        };
+        /**
          * NotRunReason
          * @enum {string}
          */
@@ -1227,6 +1321,68 @@ export interface components {
             comment?: string | null;
         };
         /**
+         * RunRequest
+         * @description Hub to runner. Names a pinned skill version and its digest, never a command.
+         */
+        RunRequest: {
+            /** Id */
+            id?: string;
+            /** Team */
+            team: string;
+            skill: components["schemas"]["SkillRef"];
+            /** Inputs */
+            inputs: {
+                [key: string]: string;
+            };
+            /** Requested By */
+            requested_by: string;
+            /** Runner */
+            runner: string;
+            /** Thread Id */
+            thread_id: string;
+            /** Card Id */
+            card_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Status
+             * @description sent, confirmed, declined, rejected, done
+             * @default sent
+             */
+            status: string;
+        };
+        /** RunnerInfo */
+        RunnerInfo: {
+            /**
+             * Runner
+             * @description A label, e.g. 'subra-mac'
+             */
+            runner: string;
+            /**
+             * Owner
+             * @description Hub user the runner acts for
+             */
+            owner: string;
+            /**
+             * Version
+             * @description Version of the runner program itself
+             */
+            version: string;
+            /**
+             * Skills
+             * @description Skill versions it holds
+             */
+            skills?: components["schemas"]["SkillRef"][];
+            /**
+             * Connected At
+             * Format: date-time
+             */
+            connected_at?: string;
+        };
+        /**
          * Selection
          * @description What the person clicked before asking. No selection means the whole canvas.
          */
@@ -1284,6 +1440,49 @@ export interface components {
              * @enum {string}
              */
             op: "show_card";
+        };
+        /**
+         * SkillRef
+         * @description A pinned skill: name, exact version and content digest.
+         */
+        SkillRef: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Digest */
+            digest: string;
+        };
+        /**
+         * SkillVersionInfo
+         * @description What the hub's registry says about one version.
+         */
+        SkillVersionInfo: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Digest */
+            digest: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "read" | "change";
+            /** Description */
+            description: string;
+            /** Changes */
+            changes?: string | null;
+            /**
+             * Default
+             * @description The version a request gets when it names none
+             */
+            default: boolean;
+            /**
+             * Allowed
+             * @description False once a version is withdrawn
+             */
+            allowed: boolean;
         };
         /**
          * Source
@@ -2480,6 +2679,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Card"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_skills_v1_runner_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillVersionInfo"][];
+                };
+            };
+        };
+    };
+    list_runners_v1_runner_runners_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerInfo"][];
+                };
+            };
+        };
+    };
+    ask_runner_v1_runner_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_request_v1_runner_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRequest"];
                 };
             };
             /** @description Validation Error */

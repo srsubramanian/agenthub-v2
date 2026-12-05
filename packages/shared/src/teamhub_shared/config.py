@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     validation_artifacts_kms_key_id: str | None = None  # unset = the bucket's default key
     validation_upload_ttl_seconds: int = 900
     validation_download_ttl_seconds: int = 300
+    # Hub runner (docs/hub-runner.md). Shared token a runner sends when it connects. Unset = no
+    # check (local only). Stand-in until runners sign in with SSO device login.
+    runner_token: SecretStr | None = None
+    runner_request_ttl_seconds: int = 300
+    runner_skills_dir: str = "runner-skills"  # versioned skill bundles + registry.json
 
 
 @lru_cache

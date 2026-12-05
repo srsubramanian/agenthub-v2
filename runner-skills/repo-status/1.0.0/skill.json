@@ -1,0 +1,11 @@
+{
+  "name": "repo-status",
+  "version": "1.0.0",
+  "mode": "read",
+  "description": "Branch, commit and number of locally changed files in a repo this runner knows. Reads only.",
+  "entry": "run.py",
+  "inputs": {"repo": "Alias of a repo the runner was started with, e.g. agenthub-v2"},
+  "outputs": ["branch", "commit", "changed_files"],
+  "timeout_seconds": 20,
+  "changes": "First version."
+}
