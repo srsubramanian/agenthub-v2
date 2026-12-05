@@ -233,8 +233,8 @@ def missed_card(schedule: ValidationSchedule, slot: datetime) -> Card:
         parts=[
             CalloutPart(
                 tone=Tone.warn,
-                text=f"Check that the machine{where} is awake and online, and that the saved "
-                "login has not expired. A late result replaces this card.",
+                text=f"Check that {schedule.machine or 'the machine'} is awake and online, and "
+                "that the saved login has not expired. A late result replaces this card.",
             ),
             TextPart(text=f"{schedule.suite}, expected at {local} {schedule.timezone}"),
             ActionBarPart(actions=[CardAction.open_detail, CardAction.ask_owner, CardAction.pin]),
