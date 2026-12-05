@@ -1,6 +1,7 @@
 # Hub runner: local actions from Team Hub
 
-Status: design, planned as a later iteration (decided 2026-12-05). No code yet.
+Status: design, planned as a later iteration (decided 2026-12-05). A small **local example** runs
+today (see [Try it on your machine](#try-it-on-your-machine)); the production runner is not built.
 
 ## Why
 
@@ -71,10 +72,10 @@ Python tooling share them.
 
 | Message | Direction | Key fields |
 | --- | --- | --- |
-| `RunnerHello` | runner → API | runner id, runner version, OS, skills cached (name@version) |
-| `RunRequest` | API → runner | request id, thread id, skill, version, inputs, requested_by, review_id (if any), expires_at |
+| `RunnerHello` | runner → API | runner name, owner, runner version, skills held (name, version, digest) |
+| `RunRequest` | API → runner | request id, thread id, skill pinned as name + version + digest, inputs, requested_by, review_id (later), expires_at |
 | `RunAck` | runner → API | request id, `confirmed` / `declined` / `rejected` (with reason) |
-| `RunResult` | runner → API | request id, exit status, output (redacted, capped), duration, skill digest |
+| `RunOutcome` | runner → API | request id, skill (name, version, digest that ran), status, output (filtered, scalar only), duration |
 
 Requests expire after a short window (for example 5 minutes) so a stale request never runs later.
 
@@ -90,6 +91,35 @@ Runner skills are ordinary entries in the Skills registry (SKILL.md format) with
 
 A skill version is immutable and signed when an owner approves it. The runner refuses an unsigned
 skill or a digest mismatch.
+
+## Versioning (skills and runner tasks)
+
+Decided by subra 2026-12-05: skills and the tasks the hub sends to runners are versioned.
+
+- **Each skill version is a folder** `runner-skills/<name>/<semver>/` with `skill.json` (name,
+  version, mode, description, entry, inputs, outputs, timeout, `changes` since the last version)
+  and its script. The loader refuses a manifest whose name or version disagrees with its folder.
+- **Versions never change once published.** A fix is a new version. The **digest** (sha256 over
+  every file's path and bytes) pins the exact contents.
+- **Every task is pinned.** A `RunRequest` names `name@version` *and* the digest. A request with no
+  version gets the registry's current default, and the hub writes the resolved version into the
+  request, so a task never changes meaning after it is sent.
+- **Runners report what they hold.** `RunnerHello` lists every version and digest on the machine.
+  The hub refuses (409) to send a task the runner can't run exactly; the runner refuses a pinned
+  version it doesn't have or whose local copy no longer matches the digest.
+- **Results say what ran.** `RunOutcome` carries the skill ref; the hub drops (and audits as
+  `runner.skill_mismatch`) a result whose version or digest differs from the one pinned. The card
+  shows `name@version (digest)` and the audit log records skill and digest for request and result.
+- **Registry policy** in `runner-skills/registry.json`: per skill, a `default` version and the list
+  of `allowed` versions.
+  - *Upgrade*: publish the new version folder, add it to `allowed`, then move `default` to it.
+    Callers can try it first by pinning it explicitly.
+  - *Rollback*: move `default` back. Nothing downloads, because runners keep every version.
+  - *Withdraw*: remove a bad version from `allowed`; the hub refuses it (422) even when pinned.
+- In production the folders come signed from the Skills registry and the policy lives in the hub
+  database with an audit trail; the local example reads both from the repo.
+- The **runner program** has its own version (`RunnerHello.version`), so the hub can refuse
+  runners older than a minimum (later).
 
 ## Security model
 
@@ -112,6 +142,49 @@ skill or a digest mismatch.
   Windows, distributed through MDM, auto-updated.
 - Pilot with the one team on the hub, read-only skills only.
 - Track per skill: requests, confirmations, declines, failures, median time to result.
+
+## Try it on your machine
+
+A minimal, local version of the flow above: no SSO, no signing, a terminal prompt instead of a
+native dialog, one read-only skill. Code: `services/runner/` (the runner),
+`services/api/src/teamhub_api/routes/runner.py` (the hub side), `runner-skills/` (skills).
+
+The skill is `repo-status`: it reads a git checkout and reports branch, commit and local changes.
+Version `1.1.0` (the default) adds how far you are behind or ahead of `origin/main` as of your last
+fetch; `1.0.0` stays available so you can see pinning and rollback. It never fetches or writes.
+
+```bash
+make install            # once
+make api                # terminal 1: the hub on :8000 (in memory, no Docker needed)
+make runner             # terminal 2: your runner, acting for priya.n, repo alias agenthub-v2=.
+make web                # terminal 3 (optional): the canvas on :5173
+make runner-ask         # terminal 4: ask for repo-status at the default version
+```
+
+Terminal 2 shows the request (skill, version, digest, inputs, who asked) and asks `Run it? [y/N]`.
+Answer `y`: the result card appears on the canvas (Environments area) and in `GET /v1/cards`.
+Answer `n`: a "didn't run" card appears instead. Then try:
+
+- `make runner-ask-v1`: the same task pinned to 1.0.0; the card shows fewer rows and says which
+  version ran.
+- `make runner-skills`: every version with its digest, default and allowed flags.
+- Edit `runner-skills/repo-status/1.1.0/run.py` while the runner is running, then ask again: the
+  runner refuses because the local copy no longer matches the pinned digest. Undo the edit and
+  restart both.
+- Rollback: set `"default": "1.0.0"` in `runner-skills/registry.json`, restart the API, ask again.
+- Withdraw: remove `"1.1.0"` from `allowed`, restart the API, `make runner-ask` gets a 422.
+- Stop the runner and ask: the hub answers 409, nothing is queued.
+- `make runner REPO=~/some/other/checkout` points the alias at another repo.
+
+Every step is in the audit log: `runner.connected` (with versions held), `runner.request` (skill,
+digest, whether the default was used), `runner.confirmed` / `runner.declined` / `runner.rejected`,
+`runner.result` (skill, digest, status, duration).
+
+What the example leaves out on purpose: SSO device login and per-person runner tokens (locally,
+with `env=local` and no `TEAMHUB_RUNNER_TOKEN`, the runner is trusted to say who it acts for;
+outside local a bearer token is required, and a production runner must get a token bound to the
+person), signed bundles, `change` skills and Reviews, multi-instance routing (one API process holds
+the connections), output redaction beyond "declared keys, scalar values only".
 
 ## Iteration slices
 

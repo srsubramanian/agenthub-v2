@@ -519,3 +519,122 @@ class UploadGrant(BaseModel):
     prefix: str
     expires_at: datetime
     files: list[PresignedUpload]
+
+
+# --- Hub runner (see docs/hub-runner.md) ----------------------------------------------------------
+
+RUNNER_NAME = r"^[a-z0-9][a-z0-9._-]{0,63}$"
+SKILL_NAME = r"^[a-z0-9][a-z0-9-]{0,40}$"
+SEMVER = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$"
+DIGEST = r"^sha256:[0-9a-f]{64}$"
+
+
+class SkillManifest(BaseModel):
+    """``skill.json`` in a runner skill's version folder. A published version never changes: a fix
+    is a new version, and the content digest proves which bytes ran."""
+
+    name: str = Field(pattern=SKILL_NAME)
+    version: str = Field(pattern=SEMVER, description="Semantic version, e.g. 1.1.0")
+    mode: Literal["read", "change"] = "read"
+    description: str = Field(max_length=400)
+    entry: str = Field(pattern=r"^[A-Za-z0-9_.-]+\.py$", description="Script in the same folder")
+    inputs: dict[str, str] = Field(default_factory=dict, description="Input name -> meaning")
+    outputs: list[str] = Field(default_factory=list, description="Keys the result may carry")
+    timeout_seconds: int = Field(default=20, ge=1, le=600)
+    changes: str | None = Field(default=None, max_length=280, description="What's new in it")
+
+
+class SkillRef(BaseModel):
+    """A pinned skill: name, exact version and content digest."""
+
+    name: str = Field(pattern=SKILL_NAME)
+    version: str = Field(pattern=SEMVER)
+    digest: str = Field(pattern=DIGEST)
+
+    @property
+    def ref(self) -> str:
+        return f"{self.name}@{self.version}"
+
+
+class SkillVersionInfo(SkillRef):
+    """What the hub's registry says about one version."""
+
+    mode: Literal["read", "change"]
+    description: str
+    changes: str | None = None
+    default: bool = Field(description="The version a request gets when it names none")
+    allowed: bool = Field(description="False once a version is withdrawn")
+
+
+class RunnerHello(BaseModel):
+    """First message a runner sends after it connects (outbound) to the hub."""
+
+    runner: str = Field(pattern=RUNNER_NAME, description="A label, e.g. 'subra-mac'")
+    owner: str = Field(min_length=1, max_length=64, description="Hub user the runner acts for")
+    version: str = Field(max_length=20, description="Version of the runner program itself")
+    skills: list[SkillRef] = Field(default_factory=list, description="Skill versions it holds")
+
+
+class RunnerInfo(RunnerHello):
+    connected_at: datetime = Field(default_factory=_now)
+
+
+class NewRunRequest(BaseModel):
+    """A person asks for a skill to run on their own runner. No version = the registry default."""
+
+    team: str = Field(min_length=1, max_length=64)
+    skill: str = Field(pattern=SKILL_NAME)
+    version: str | None = Field(default=None, pattern=SEMVER)
+    inputs: dict[str, str] = Field(default_factory=dict, max_length=10)
+
+
+class RunRequest(BaseModel):
+    """Hub to runner. Names a pinned skill version and its digest, never a command."""
+
+    id: str = Field(default_factory=lambda: _id("rreq"))
+    team: str
+    skill: SkillRef
+    inputs: dict[str, str]
+    requested_by: str
+    runner: str
+    thread_id: str
+    card_id: str
+    expires_at: datetime
+    status: str = Field(default="sent", description="sent, confirmed, declined, rejected, done")
+
+
+class RunAck(BaseModel):
+    """Runner to hub: what the person (or the runner's own checks) decided."""
+
+    request_id: str
+    decision: Literal["confirmed", "declined", "rejected"]
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class RunOutcome(BaseModel):
+    """Runner to hub: what came back, and exactly which skill version and digest produced it.
+    Output is a flat dict of short values, never raw logs."""
+
+    request_id: str
+    skill: SkillRef
+    status: Literal["ok", "error", "timeout"]
+    output: dict[str, str | int | bool | None] = Field(default_factory=dict, max_length=20)
+    message: str | None = Field(default=None, max_length=280)
+    duration_ms: int = Field(ge=0)
+
+    @field_validator("message")
+    @classmethod
+    def _scrub_message(cls, value: str | None) -> str | None:
+        return None if value is None else scrub(value)
+
+    @field_validator("output")
+    @classmethod
+    def _scrub_output(cls, value: dict) -> dict:
+        return {k[:40]: scrub(v, 120) if isinstance(v, str) else v for k, v in value.items()}
+
+
+class RunnerMessage(BaseModel):
+    """Envelope for every WebSocket message between the hub and a runner."""
+
+    type: Literal["hello", "request", "ack", "result", "error"]
+    payload: dict[str, Any] = Field(default_factory=dict)

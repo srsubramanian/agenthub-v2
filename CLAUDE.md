@@ -13,6 +13,8 @@ Phase 1 pilot: Briefing and Release agents, read-only, 2 or 3 teams, team canvas
 | `packages/shared/` | Pydantic models (Card, InboxItem, Review), connectors, audit helper, config | yes |
 | `services/api/` | FastAPI: REST, WebSocket live updates, MCP server | yes |
 | `services/agents/` | LangGraph agents + worker entrypoint, triggers, evals | yes |
+| `services/runner/` | Hub runner local example: runs pinned, read-only skills on a laptop (`docs/hub-runner.md`) | no |
+| `runner-skills/` | Versioned runner skills (`<name>/<semver>/skill.json`) and `registry.json` (default, allowed) | no |
 | `web/` | React + TypeScript micro-frontend (Team canvas, My space, Brain, Skills) | yes |
 | `migrations/` | SQL migrations for Aurora PostgreSQL | no, see `.claude/rules/migrations.md` |
 | `infra/` | Deployment notes (ECS/Fargate, EventBridge, S3 artifacts) | no |
@@ -33,6 +35,7 @@ make test           # pytest across the workspace
 make lint / fmt     # ruff
 make web / web-test # Vite dev server / vitest
 make types          # regenerate TS types from the FastAPI OpenAPI schema
+make runner         # hub runner example; then make runner-ask (see docs/hub-runner.md)
 ```
 
 Run a single Python test: `uv run pytest services/api/tests/test_health.py -q`.

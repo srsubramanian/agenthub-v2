@@ -13,6 +13,7 @@ members = [
     "team-hub",
     "teamhub-agents",
     "teamhub-api",
+    "teamhub-runner",
     "teamhub-shared",
 ]
 
@@ -1689,6 +1690,7 @@ dev = [
     { name = "ruff" },
     { name = "teamhub-agents" },
     { name = "teamhub-api" },
+    { name = "teamhub-runner" },
     { name = "teamhub-shared" },
 ]
 
@@ -1702,6 +1704,7 @@ dev = [
     { name = "ruff", specifier = ">=0.8" },
     { name = "teamhub-agents", editable = "services/agents" },
     { name = "teamhub-api", editable = "services/api" },
+    { name = "teamhub-runner", editable = "services/runner" },
     { name = "teamhub-shared", editable = "packages/shared" },
 ]
 
@@ -1764,6 +1767,21 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 provides-extras = ["aws"]
+
+[[package]]
+name = "teamhub-runner"
+version = "0.1.0"
+source = { editable = "services/runner" }
+dependencies = [
+    { name = "teamhub-shared" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "teamhub-shared", editable = "packages/shared" },
+    { name = "websockets", specifier = ">=14" },
+]
 
 [[package]]
 name = "teamhub-shared"

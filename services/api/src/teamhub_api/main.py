@@ -13,7 +13,7 @@ from teamhub_shared.models import OnCallSlot
 from teamhub_api import ws
 from teamhub_api.deps import set_assistant
 from teamhub_api.mcp_server import mcp
-from teamhub_api.routes import cards, edits, inbox, parts, reviews, teams, validation
+from teamhub_api.routes import cards, edits, inbox, parts, reviews, runner, teams, validation
 from teamhub_api.store import Store, get_store, set_store
 
 log = logging.getLogger(__name__)
@@ -104,6 +104,7 @@ def create_app(*, seed: bool | None = None) -> FastAPI:
     app.include_router(parts.router)
     app.include_router(reviews.router)
     app.include_router(validation.router)
+    app.include_router(runner.router)
     app.include_router(ws.router)
     app.mount("/mcp", mcp_app)
     return app

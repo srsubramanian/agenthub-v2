@@ -9,18 +9,20 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["packages/shared", "services/api", "services/agents"]
+members = ["packages/shared", "services/api", "services/agents", "services/runner"]
 
 [tool.uv.sources]
 teamhub-shared = { workspace = true }
 teamhub-api = { workspace = true }
 teamhub-agents = { workspace = true }
+teamhub-runner = { workspace = true }
 
 [dependency-groups]
 dev = [
   "teamhub-shared",
   "teamhub-api",
   "teamhub-agents",
+  "teamhub-runner",
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "httpx>=0.27",
@@ -39,7 +41,12 @@ ignore = ["S101"]  # asserts are fine in tests
 "**/tests/**" = ["S105", "S106"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/shared/tests", "services/api/tests", "services/agents/tests"]
+testpaths = [
+  "packages/shared/tests",
+  "services/api/tests",
+  "services/agents/tests",
+  "services/runner/tests",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "--import-mode=importlib"

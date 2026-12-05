@@ -1,0 +1,11 @@
+{
+  "name": "repo-status",
+  "version": "1.1.0",
+  "mode": "read",
+  "description": "Branch, commit, locally changed files, and how far the repo is behind or ahead of origin/main as of its last fetch. Reads only; never fetches.",
+  "entry": "run.py",
+  "inputs": {"repo": "Alias of a repo the runner was started with, e.g. agenthub-v2"},
+  "outputs": ["branch", "commit", "changed_files", "behind", "ahead", "last_fetch"],
+  "timeout_seconds": 20,
+  "changes": "Adds behind and ahead of origin/main, and when the repo was last fetched."
+}
