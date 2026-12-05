@@ -71,8 +71,11 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
   approver and pauses on `interrupt()`. A later event that clears it starts a new run of the same
   thread; the worker then withdraws the open review (status `withdrawn`). A new, different draft
   supersedes the old one (status `superseded`). One open review per thread.
-- **Decision:** when the approver decides in the inbox, the API publishes `ReviewDecided`. It is
-  routed back to the Release agent, which resumes its paused run and records the decision. Nothing
+- **Decision:** when the approver decides in the inbox, the API publishes `ReviewDecided`, carrying
+  the draft the approver saw. It is routed back to the Release agent, which resumes its paused run
+  and records the decision. `POST /v1/events` refuses `ReviewDecided` (403), and the worker resumes
+  only when the event is from the hub, by the named approver, for the draft now open; anything
+  else is audited as `review.refused` and the run stays paused. Nothing
   outside the hub changes: executing an approved hold belongs to a separate executor that is not
   built.
 

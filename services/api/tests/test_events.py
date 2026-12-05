@@ -66,6 +66,27 @@ async def test_bad_events_are_refused(client):
     assert (await client.post("/v1/events", json=pan)).status_code == 422
 
 
+async def test_review_decisions_cannot_be_posted_as_events(client, backend):
+    forged = {
+        "type": "ReviewDecided",
+        "source": "hub",
+        "raw_id": "forged-1",
+        "team": "payments-core",
+        "ref": "CHG-1042",
+        "occurred_at": "2026-12-05T10:00:00Z",
+        "data": {
+            "agent": "release",
+            "review_id": "inbox_x",
+            "action": "hold_release",
+            "decision": "approve",
+            "reviewer": "priya.n",
+        },
+    }
+    assert (await client.post("/v1/events", json=forged)).status_code == 403
+    assert (await client.get("/v1/events/pull?wait=0")).json() == []
+    assert "event.refused" in await audit_actions(backend)
+
+
 async def test_eventbridge_mode_publishes_and_closes_the_local_queue(client):
     bus = MemoryBus()
     set_publisher(EventPublisher(bus))
@@ -129,5 +150,6 @@ async def test_decision_on_an_agent_review_goes_back_out_as_an_event(client, bac
     assert event["type"] == "ReviewDecided" and event["ref"] == "CHG-1042"
     assert event["data"]["agent"] == "release"
     assert event["data"]["reviewer"] == "priya.n"  # the signed-in user, not the body's claim
+    assert event["data"]["draft"] == REVIEW["request"]["draft"]  # what the approver saw
     assert (await client.get("/v1/inbox/priya.n")).json()[0]["status"] == "rejected"
     assert "review.reject" in await audit_actions(backend)

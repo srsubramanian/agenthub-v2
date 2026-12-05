@@ -36,13 +36,14 @@ from teamhub_agents.routing import Wake, route
 log = logging.getLogger(__name__)
 
 ROUTER = "event-router"  # audit actor for routing decisions
+HUB_SOURCE = "hub"  # the only source of ReviewDecided: the hub's own review inbox
 
 
 @dataclass
 class WakeResult:
     agent: AgentName
     thread_id: str
-    outcome: str  # ran | resumed | stale | duplicate | skipped | failed
+    outcome: str  # ran | resumed | stale | refused | duplicate | skipped | failed
     review: bool = False
 
 
@@ -135,6 +136,16 @@ class Dispatcher:
             audit.record(wake.agent, "review.stale", wake.thread_id, _detail(event))
             return WakeResult(wake.agent, wake.thread_id, "stale")
         d = event.data
+        # Agents never approve, and nobody approves by posting an event: resume only on the hub's
+        # own decision, by the named approver, for the exact draft this run is paused on. A late
+        # decision on an older draft, or one from anywhere else, changes nothing.
+        request = ReviewRequest.model_validate(pending[0].value)
+        problem = _decision_problem(event, request)
+        if problem:
+            audit.record(
+                ROUTER, "review.refused", wake.thread_id, _detail(event) | {"why": problem}
+            )
+            return WakeResult(wake.agent, wake.thread_id, "refused")
         decision = ReviewDecision(
             decision=d["decision"],
             reviewer=d["reviewer"],
@@ -143,6 +154,20 @@ class Dispatcher:
         )
         graph.invoke(Command(resume=decision.model_dump()), config)
         return WakeResult(wake.agent, wake.thread_id, "resumed")
+
+
+def _decision_problem(event: HubEvent, request: ReviewRequest) -> str | None:
+    """Why this ``ReviewDecided`` event may not resume the run paused on ``request``."""
+    d = event.data
+    if event.source != HUB_SOURCE:
+        return f"decision came from {event.source!r}, not the hub"
+    if d["reviewer"] != request.approver:
+        return f"{d['reviewer']} is not the named approver"
+    if d["action"] != request.action:
+        return f"decision is for {d['action']!r}, the open review is {request.action!r}"
+    if d.get("draft") != request.draft:
+        return "decision is for a different draft than the one now open"
+    return None
 
 
 def _detail(event: HubEvent) -> dict[str, Any]:

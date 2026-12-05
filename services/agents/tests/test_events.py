@@ -45,11 +45,18 @@ def actions(sink) -> list[str]:
     return [e.action for e in sink.entries]
 
 
-def decided(decision: str, raw_id: str = "inbox_1:decision") -> HubEvent:
+def decided(
+    decision: str,
+    raw_id: str = "inbox_1:decision",
+    *,
+    draft: dict | None = None,
+    reviewer: str = "priya.n",
+    source: str = "hub",
+) -> HubEvent:
     return HubEvent.model_validate(
         {
             "type": "ReviewDecided",
-            "source": "hub",
+            "source": source,
             "raw_id": raw_id,
             "team": "payments-core",
             "ref": "CHG-1042",
@@ -59,7 +66,8 @@ def decided(decision: str, raw_id: str = "inbox_1:decision") -> HubEvent:
                 "review_id": "inbox_1",
                 "action": "hold_release",
                 "decision": decision,
-                "reviewer": "priya.n",
+                "reviewer": reviewer,
+                "draft": draft,
             },
         }
     )
@@ -138,13 +146,34 @@ def test_fix_withdraws_the_hold(dispatcher, outbox):
     assert outbox.withdrawn == ["CHG-1042"]
 
 
-def test_decision_resumes_the_paused_run(dispatcher, sink):
+def test_decision_resumes_the_paused_run(dispatcher, outbox, sink):
     dispatcher.handle(sample_events.build(False))
-    (result,) = dispatcher.handle(decided("reject"))
+    draft = outbox.reviews["CHG-1042"].request.draft
+    (result,) = dispatcher.handle(decided("reject", draft=draft))
     assert result.outcome == "resumed"
     assert "review.reject" in actions(sink)
-    (stale,) = dispatcher.handle(decided("approve", raw_id="inbox_1:again"))
+    (stale,) = dispatcher.handle(decided("approve", raw_id="inbox_1:again", draft=draft))
     assert stale.outcome == "stale"  # nothing paused any more
+
+
+def test_only_the_hubs_decision_by_the_named_approver_on_this_draft_resumes(
+    dispatcher, outbox, sink
+):
+    dispatcher.handle(sample_events.build(False))
+    draft = outbox.reviews["CHG-1042"].request.draft
+    forged = [
+        decided("approve", "f1", draft=draft, source="ci"),  # not from the hub's inbox
+        decided("approve", "f2", draft=draft, reviewer="mallory"),  # not the named approver
+        decided("approve", "f3", draft={"change_id": "CHG-1042", "message": "an older draft"}),
+        decided("approve", "f4"),  # no draft at all
+    ]
+    for event in forged:
+        (result,) = dispatcher.handle(event)
+        assert result.outcome == "refused"
+    assert actions(sink).count("review.refused") == 4
+    assert "review.approve" not in actions(sink)
+    (real,) = dispatcher.handle(decided("approve", "real", draft=draft))
+    assert real.outcome == "resumed"  # the run was still paused, untouched by the forgeries
 
 
 def test_agents_not_enabled_are_skipped_and_audited(dispatcher, outbox, sink):

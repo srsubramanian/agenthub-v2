@@ -68,3 +68,41 @@ Local runs seed made-up cards for one team (`TEAMHUB_DEMO_DATA=false` turns it o
 Run: `make api` then open http://localhost:8000/docs. Test: `uv run pytest services/api -q`.
 Set `TEAMHUB_TEST_DATABASE_URL` to a scratch database to run the edit tests against Postgres too
 (its public schema is wiped).
+
+## Design guardrails for the API (do not weaken)
+
+- **The server is where the design is enforced.** Never trust the web app, the model or an agent
+  to follow a rule: validate here. Cards go through `Card` (catalog check), chat edits through
+  `parse_ops` + `apply_ops`, events through `HubEvent`.
+- **Chat edits start private.** `ask` returns a preview and changes nothing. Only `keep`, `share`,
+  `discard` and `undo` move an edit. Keep, share and discard are for its author only, and `share`
+  is refused (403) on cards in a workstream someone else owns. Never add a route that applies a
+  chat request straight to the team canvas.
+- **Chat cannot create cards.** The assistant returns edit ops only. Do not give it a card-creating
+  op, tool or route.
+- **Real-world actions become Reviews.** A `request_action` op puts an inbox item with a named
+  approver in front of a person and pauses the run on `interrupt()`. No route calls a system of
+  record.
+- **Only the named approver decides a review**, and the decider is always a signed-in person. No
+  agent, MCP tool or internal endpoint may post a decision.
+- **History is append-only.** Every write to `cards` also inserts a `card_versions` row in the same
+  transaction, and every visible change appends to `canvas_events`. Undo writes the earlier version
+  back as a newer one. Never `UPDATE` or `DELETE` rows in `card_versions`, `canvas_events`,
+  `card_notes`, `validation_runs` or `audit_log`. Both stores (`MemoryStore`, `PostgresStore`) must
+  behave the same; run the edit tests against Postgres when you touch either.
+- **Postgres is the source of truth.** OpenSearch (when the brain is built) is written only by an
+  indexer and can be rebuilt from Postgres. No route reads something that exists only in the index.
+- **The API holds no credentials for systems of record.** Data refs resolve through a
+  `QueryResolver`; the only AWS access is signing S3 URLs with the task role
+  (`artifacts.py`: short TTLs, SSE-KMS required on PUT, keys under the team's prefix).
+- **Hub runner:** runners connect out to `/v1/runner/ws`; the API never connects in. A request
+  pins `name@version` + digest from the registry, goes only to the requester's own runner, and a
+  result is trusted only for a confirmed request with the same pinned skill.
+- **MCP tools stay read-only.**
+
+Stand-ins that must not reach production as they are: the `X-Teamhub-User` header (anyone can
+claim to be anyone), the shared ingest and runner tokens, and the "Internal:" routes with no
+caller check (`POST /v1/cards`, `PUT /v1/teams/{team}/on-call`, `PUT /v1/teams/{team}/workstreams`,
+`PUT|DELETE /v1/reviews/{thread_id}/request`). `POST /v1/events` refuses `ReviewDecided` (403):
+only `routes/reviews.py` creates it, after checking the approver. Keep that refusal.
+`GET /v1/inbox/{person}` returns any person's inbox. Do not build features that assume these are safe.

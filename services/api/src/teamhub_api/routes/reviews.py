@@ -79,6 +79,7 @@ def _decided_event(item: InboxItem, decision: ReviewDecision) -> HubEvent:
             "action": item.payload.get("action", "unknown"),
             "decision": decision.decision,
             "reviewer": decision.reviewer,
+            "draft": item.payload.get("draft"),
             "comment": decision.comment,
             "edited_draft": decision.edited_draft,
         },
