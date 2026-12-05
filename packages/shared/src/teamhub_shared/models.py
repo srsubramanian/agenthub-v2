@@ -5,7 +5,9 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from teamhub_shared.parts import CardAction, Part, compose_parts, looks_like_pan
 
 
 def _now() -> datetime:
@@ -33,6 +35,35 @@ class CardKind(StrEnum):
     info = "info"
 
 
+class Area(StrEnum):
+    """The ten areas a team watches daily. The canvas groups tiles by area."""
+
+    production_health = "production_health"
+    payment_flow = "payment_flow"
+    changes = "changes"
+    pipelines = "pipelines"
+    testing = "testing"
+    work_in_flight = "work_in_flight"
+    environments = "environments"
+    data_jobs = "data_jobs"
+    security = "security"
+    people = "people"
+
+
+AREA_LABELS: dict[Area, str] = {
+    Area.production_health: "Production health",
+    Area.payment_flow: "Payment flow",
+    Area.changes: "Changes and releases",
+    Area.pipelines: "Pipelines",
+    Area.testing: "Testing",
+    Area.work_in_flight: "Work in flight",
+    Area.environments: "Environments",
+    Area.data_jobs: "Data jobs",
+    Area.security: "Security and compliance",
+    Area.people: "People and support",
+}
+
+
 class Source(BaseModel):
     """Where a fact came from. Every card and answer cites its sources."""
 
@@ -42,18 +73,62 @@ class Source(BaseModel):
 
 
 class Card(BaseModel):
+    """The fixed card frame plus a body composed from the parts catalog.
+
+    The frame (urgency, why, sources, owner, expiry, thread, team, area) is the same for every card
+    so the canvas can sort, group and explain any card. The body is ``parts``: declarative JSON from
+    :mod:`teamhub_shared.parts`. Invalid parts are replaced by plain text and listed in
+    ``part_issues``; they never reject the card. ``body`` is the legacy free-form field.
+    """
+
     id: str = Field(default_factory=lambda: _id("card"))
     team: str
     agent: AgentName
     thread_id: str = Field(description="Release ID, incident ID or change ticket")
     kind: CardKind
-    title: str
-    why: str = Field(min_length=1, description="One line: why this card is on the canvas now")
+    area: Area | None = Field(default=None, description="Which of the ten areas this card is about")
+    title: str = Field(min_length=1, max_length=120)
+    why: str = Field(
+        min_length=1, max_length=200, description="One line: why this card is here now"
+    )
     urgency: int = Field(ge=0, le=100)
+    owner: str | None = Field(default=None, description="Hub user who owns the subject of the card")
+    audience: list[str] = Field(
+        default_factory=list, description="Hub users this card concerns (ranks it higher in Me)"
+    )
+    expires_at: datetime | None = Field(default=None, description="Card leaves the canvas after")
+    parts: list[Part] = Field(default_factory=list, description="Body composed from the catalog")
+    actions: list[CardAction] = Field(
+        default_factory=lambda: [CardAction.open_detail, CardAction.pin, CardAction.watch]
+    )
+    part_issues: list[str] = Field(
+        default_factory=list, description="Server-set: parts replaced by plain text, and why"
+    )
     body: dict[str, Any] = Field(default_factory=dict)
     sources: list[Source] = Field(default_factory=list)
     pinned: bool = False
     created_at: datetime = Field(default_factory=_now)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _compose_parts(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or "parts" not in data:
+            return data
+        raw = data["parts"]
+        if not isinstance(raw, list):
+            raw = []
+        parts, issues = compose_parts(raw)
+        previous = [i for i in data.get("part_issues") or [] if isinstance(i, str)]
+        return data | {"parts": parts, "part_issues": list(dict.fromkeys(previous + issues))}
+
+    @model_validator(mode="after")
+    def _no_cardholder_data(self) -> "Card":
+        if looks_like_pan(self.title) or looks_like_pan(self.why):
+            raise ValueError("title or why looks like cardholder data")
+        return self
+
+    def is_expired(self, now: datetime | None = None) -> bool:
+        return self.expires_at is not None and self.expires_at <= (now or _now())
 
 
 class InboxKind(StrEnum):
@@ -100,3 +175,36 @@ class LiveEvent(BaseModel):
     type: str = Field(description="card.upserted, card.removed, inbox.created, ...")
     payload: dict[str, Any]
     at: datetime = Field(default_factory=_now)
+
+
+class OnCallSlot(BaseModel):
+    role: str = Field(description="e.g. primary, secondary, incident commander")
+    person: str
+    handle: str | None = None
+    until: datetime | None = None
+
+
+class AreaInfo(BaseModel):
+    id: Area
+    label: str
+
+
+class Briefing(BaseModel):
+    """The strip across the top of the canvas."""
+
+    headline: str
+    detail: str | None = None
+    card_id: str | None = Field(default=None, description="Briefing card this headline came from")
+    at: datetime | None = None
+
+
+class CanvasSnapshot(BaseModel):
+    """Everything the single-screen team canvas needs in one read."""
+
+    team: str
+    team_name: str
+    briefing: Briefing
+    on_call: list[OnCallSlot]
+    areas: list[AreaInfo]
+    cards: list[Card] = Field(description="Unexpired cards, data refs resolved, most urgent first")
+    generated_at: datetime = Field(default_factory=_now)

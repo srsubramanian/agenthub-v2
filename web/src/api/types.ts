@@ -1,9 +1,21 @@
 // API types, re-exported from the generated OpenAPI schema. Run `make types` after backend changes.
 import type { components } from "./generated/schema";
 
-export type Card = components["schemas"]["Card"];
-export type CardKind = components["schemas"]["CardKind"];
-export type ReviewDecision = components["schemas"]["ReviewDecision"];
+type S = components["schemas"];
+
+export type Card = S["Card"];
+export type CardKind = S["CardKind"];
+export type CardAction = S["CardAction"];
+export type Area = S["Area"];
+export type AreaInfo = S["AreaInfo"];
+export type Briefing = S["Briefing"];
+export type OnCallSlot = S["OnCallSlot"];
+export type CanvasSnapshot = S["CanvasSnapshot"];
+export type ReviewDecision = S["ReviewDecision"];
+export type Part = NonNullable<Card["parts"]>[number];
+export type PartType = Part["type"];
+export type Tone = S["Tone"];
+export type Status = S["Status"];
 
 export interface LiveEvent {
   type: string;

@@ -8,10 +8,14 @@ systems of record; those belong to the agent workers.
 
 - `main.py`: app factory `create_app()`, router wiring, MCP mount, lifespan.
 - `routes/cards.py`: `/v1/cards` (list sorted by urgency, lens filter, pin, internal upsert).
+- `routes/teams.py`: `/v1/teams/{team}/canvas` (one snapshot: briefing strip, on-call, areas,
+  cards with data refs resolved) and the internal on-call upsert. Snapshot logic is in `canvas.py`.
+- `routes/parts.py`: `/v1/catalog/parts` and `/v1/catalog/queries`, so agents can learn the catalog.
 - `routes/reviews.py`: `/v1/reviews/{thread_id}/decision`: records a `ReviewDecision` and resumes the
   paused agent run (resume wiring lands with the Postgres checkpointer).
 - `ws.py`: `/v1/live` WebSocket; sends `LiveEvent` envelopes.
-- `mcp_server.py`: read-only MCP tools (`list_cards`, `get_card`) mounted at `/mcp`.
+- `mcp_server.py`: read-only MCP tools (`list_cards`, `get_card`, `get_canvas`,
+  `card_parts_catalog`) mounted at `/mcp`.
 - `store.py`: in-memory store for local/dev; Postgres implementation replaces it behind the same API.
 - `export_openapi.py`: prints the OpenAPI schema (used by `make types`).
 
@@ -24,5 +28,8 @@ systems of record; those belong to the agent workers.
 - Auth: the portal shell's SSO token (OIDC) will be verified in a dependency; until it lands, the
   `X-Teamhub-User` header stands in. Do not ship that header to production.
 - MCP tools are read-only or create Reviews; they never change external systems.
+
+Local runs seed made-up cards for one team (`TEAMHUB_DEMO_DATA=false` turns it off; tests pass
+`create_app(seed=False)`).
 
 Run: `make api` then open http://localhost:8000/docs. Test: `uv run pytest services/api -q`.

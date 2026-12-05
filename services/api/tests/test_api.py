@@ -17,12 +17,12 @@ CARD = {
 
 @pytest.fixture(autouse=True)
 def _clean_store():
-    get_store().cards.clear()
+    get_store().clear()
 
 
 @pytest.fixture
 async def client():
-    transport = httpx.ASGITransport(app=create_app())
+    transport = httpx.ASGITransport(app=create_app(seed=False))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
 
@@ -52,7 +52,7 @@ async def test_pin_moves_card_first(client):
 
 
 def test_websocket_receives_card_events():
-    with TestClient(create_app()) as tc, tc.websocket_connect("/v1/live") as ws:
+    with TestClient(create_app(seed=False)) as tc, tc.websocket_connect("/v1/live") as ws:
         tc.post("/v1/cards", json=CARD)
         event = ws.receive_json()
         assert event["type"] == "card.upserted"

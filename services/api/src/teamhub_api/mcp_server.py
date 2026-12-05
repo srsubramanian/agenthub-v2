@@ -1,7 +1,9 @@
 """Read-only MCP server so Claude Code and other agents can query the hub."""
 
 from mcp.server.mcpserver import MCPServer
+from teamhub_shared.parts import PART_TYPES, CardAction, catalog_schema
 
+from teamhub_api.canvas import build_snapshot
 from teamhub_api.store import get_store
 
 mcp = MCPServer("teamhub", instructions="Read-only view of Team Hub canvas cards.")
@@ -18,3 +20,19 @@ def get_card(card_id: str) -> dict | None:
     """One card with its sources."""
     card = get_store().get_card(card_id)
     return card.model_dump(mode="json") if card else None
+
+
+@mcp.tool()
+def get_canvas(team: str) -> dict:
+    """The team's canvas as one snapshot: briefing headline, on-call, and cards by urgency."""
+    return build_snapshot(get_store(), team).model_dump(mode="json")
+
+
+@mcp.tool()
+def card_parts_catalog() -> dict:
+    """The parts a card body may be composed from (JSON schema) and the fixed card actions."""
+    return {
+        "types": list(PART_TYPES),
+        "actions": [a.value for a in CardAction],
+        "schema": catalog_schema(),
+    }

@@ -1,8 +1,17 @@
-import type { Card, LiveEvent } from "./types";
+import type { CanvasSnapshot, Card, LiveEvent } from "./types";
 
-export async function fetchCards(apiBase: string, team: string): Promise<Card[]> {
-  const res = await fetch(`${apiBase}/v1/cards?team=${encodeURIComponent(team)}`);
-  if (!res.ok) throw new Error(`cards: ${res.status}`);
+export async function fetchCanvas(apiBase: string, team: string): Promise<CanvasSnapshot> {
+  const res = await fetch(`${apiBase}/v1/teams/${encodeURIComponent(team)}/canvas`);
+  if (!res.ok) throw new Error(`canvas: ${res.status}`);
+  return res.json();
+}
+
+export async function pinCard(apiBase: string, cardId: string, user: string): Promise<Card> {
+  const res = await fetch(`${apiBase}/v1/cards/${encodeURIComponent(cardId)}/pin`, {
+    method: "POST",
+    headers: { "X-Teamhub-User": user },
+  });
+  if (!res.ok) throw new Error(`pin: ${res.status}`);
   return res.json();
 }
 

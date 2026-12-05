@@ -18,8 +18,21 @@ async def list_cards(store: Store, team: str | None = None) -> list[Card]:
 
 @router.post("", response_model=Card, status_code=201)
 async def upsert_card(card: Card, store: Store) -> Card:
-    """Internal: agent workers post cards here in local mode. Production workers write to Aurora."""
+    """Internal: agent workers post cards here in local mode. Production workers write to Aurora.
+
+    Parts that fail the catalog check are stored as plain text and listed in ``part_issues``.
+    """
+    if card.part_issues:
+        audit.record(
+            card.agent, "card.parts_replaced", card.thread_id, {"issues": card.part_issues}
+        )
     return await store.upsert_card(card)
+
+
+@router.post("/validate", response_model=Card)
+async def validate_card(card: Card) -> Card:
+    """Dry run for agents: returns the card as it would be stored, with ``part_issues``."""
+    return card
 
 
 @router.post("/{card_id}/pin", response_model=Card)

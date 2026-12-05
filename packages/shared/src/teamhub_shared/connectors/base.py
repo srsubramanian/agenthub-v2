@@ -33,3 +33,15 @@ class PipelineSource(Protocol):
 
 class AlertSource(Protocol):
     def open_alerts(self, team: str) -> list[dict[str, Any]]: ...
+
+
+class OnCallShift(BaseModel):
+    team: str
+    role: str
+    person: str
+    handle: str | None = None
+    until: datetime | None = None
+
+
+class OnCallSource(Protocol):
+    def on_call(self, team: str) -> list[OnCallShift]: ...

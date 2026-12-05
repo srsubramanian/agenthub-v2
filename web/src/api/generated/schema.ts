@@ -4,369 +4,1033 @@
  */
 
 export interface paths {
-  "/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health */
+        get: operations["health_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Health */
-    get: operations["health_health_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/cards": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/v1/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Cards
+         * @description Cards for the canvas, pinned first, then by urgency.
+         */
+        get: operations["list_cards_v1_cards_get"];
+        put?: never;
+        /**
+         * Upsert Card
+         * @description Internal: agent workers post cards here in local mode. Production workers write to Aurora.
+         *
+         *     Parts that fail the catalog check are stored as plain text and listed in ``part_issues``.
+         */
+        post: operations["upsert_card_v1_cards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List Cards
-     * @description Cards for the canvas, pinned first, then by urgency.
-     */
-    get: operations["list_cards_v1_cards_get"];
-    put?: never;
-    /**
-     * Upsert Card
-     * @description Internal: agent workers post cards here in local mode. Production workers write to Aurora.
-     */
-    post: operations["upsert_card_v1_cards_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/cards/{card_id}/pin": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/v1/cards/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Card
+         * @description Dry run for agents: returns the card as it would be stored, with ``part_issues``.
+         */
+        post: operations["validate_card_v1_cards_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Pin Card */
-    post: operations["pin_card_v1_cards__card_id__pin_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/reviews/{thread_id}/decision": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/v1/cards/{card_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pin Card */
+        post: operations["pin_card_v1_cards__card_id__pin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Decide
-     * @description Record an approver's decision. The worker resumes the paused run with Command(resume=...).
-     *
-     *     TODO: check the caller is the named approver for this review; enqueue the resume (EventBridge).
-     */
-    post: operations["decide_v1_reviews__thread_id__decision_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/v1/teams/{team}/canvas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Canvas
+         * @description The single-screen canvas: briefing strip, on-call, the ten areas and their cards.
+         */
+        get: operations["get_canvas_v1_teams__team__canvas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team}/on-call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set On Call
+         * @description Internal: the Briefing agent posts who is on call. Production workers write to Aurora.
+         */
+        put: operations["set_on_call_v1_teams__team__on_call_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Parts Catalog
+         * @description The parts agents may compose a card body from, as JSON schema, plus the fixed actions.
+         */
+        get: operations["parts_catalog_v1_catalog_parts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approved Queries
+         * @description Queries a data part may reference by name.
+         */
+        get: operations["approved_queries_v1_catalog_queries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/{thread_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Record an approver's decision. The worker resumes the paused run with Command(resume=...).
+         *
+         *     TODO: check the caller is the named approver for this review; enqueue the resume (EventBridge).
+         */
+        post: operations["decide_v1_reviews__thread_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /**
-     * AgentName
-     * @enum {string}
-     */
-    AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing";
-    /** Card */
-    Card: {
-      /** Id */
-      id?: string;
-      /** Team */
-      team: string;
-      agent: components["schemas"]["AgentName"];
-      /**
-       * Thread Id
-       * @description Release ID, incident ID or change ticket
-       */
-      thread_id: string;
-      kind: components["schemas"]["CardKind"];
-      /** Title */
-      title: string;
-      /**
-       * Why
-       * @description One line: why this card is on the canvas now
-       */
-      why: string;
-      /** Urgency */
-      urgency: number;
-      /** Body */
-      body?: {
-        [key: string]: unknown;
-      };
-      /** Sources */
-      sources?: components["schemas"]["Source"][];
-      /**
-       * Pinned
-       * @default false
-       */
-      pinned: boolean;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at?: string;
+    schemas: {
+        /** ActionBarPart */
+        ActionBarPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "action_bar";
+            /** Actions */
+            actions: components["schemas"]["CardAction"][];
+        };
+        /**
+         * AgentName
+         * @enum {string}
+         */
+        AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing";
+        /** ApprovedQuery */
+        ApprovedQuery: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Params
+             * @default []
+             */
+            params: string[];
+            /**
+             * Returns
+             * @description 'number' or 'series'
+             */
+            returns: string;
+        };
+        /**
+         * Area
+         * @description The ten areas a team watches daily. The canvas groups tiles by area.
+         * @enum {string}
+         */
+        Area: "production_health" | "payment_flow" | "changes" | "pipelines" | "testing" | "work_in_flight" | "environments" | "data_jobs" | "security" | "people";
+        /** AreaInfo */
+        AreaInfo: {
+            id: components["schemas"]["Area"];
+            /** Label */
+            label: string;
+        };
+        /**
+         * Briefing
+         * @description The strip across the top of the canvas.
+         */
+        Briefing: {
+            /** Headline */
+            headline: string;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Card Id
+             * @description Briefing card this headline came from
+             */
+            card_id?: string | null;
+            /** At */
+            at?: string | null;
+        };
+        /** CalloutPart */
+        CalloutPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "callout";
+            /** @default info */
+            tone: components["schemas"]["Tone"];
+            /** Text */
+            text: string;
+        };
+        /**
+         * CanvasSnapshot
+         * @description Everything the single-screen team canvas needs in one read.
+         */
+        CanvasSnapshot: {
+            /** Team */
+            team: string;
+            /** Team Name */
+            team_name: string;
+            briefing: components["schemas"]["Briefing"];
+            /** On Call */
+            on_call: components["schemas"]["OnCallSlot"][];
+            /** Areas */
+            areas: components["schemas"]["AreaInfo"][];
+            /**
+             * Cards
+             * @description Unexpired cards, data refs resolved, most urgent first
+             */
+            cards: components["schemas"]["Card"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at?: string;
+        };
+        /**
+         * Card
+         * @description The fixed card frame plus a body composed from the parts catalog.
+         *
+         *     The frame (urgency, why, sources, owner, expiry, thread, team, area) is the same for every card
+         *     so the canvas can sort, group and explain any card. The body is ``parts``: declarative JSON from
+         *     :mod:`teamhub_shared.parts`. Invalid parts are replaced by plain text and listed in
+         *     ``part_issues``; they never reject the card. ``body`` is the legacy free-form field.
+         */
+        Card: {
+            /** Id */
+            id?: string;
+            /** Team */
+            team: string;
+            agent: components["schemas"]["AgentName"];
+            /**
+             * Thread Id
+             * @description Release ID, incident ID or change ticket
+             */
+            thread_id: string;
+            kind: components["schemas"]["CardKind"];
+            /** @description Which of the ten areas this card is about */
+            area?: components["schemas"]["Area"] | null;
+            /** Title */
+            title: string;
+            /**
+             * Why
+             * @description One line: why this card is here now
+             */
+            why: string;
+            /** Urgency */
+            urgency: number;
+            /**
+             * Owner
+             * @description Hub user who owns the subject of the card
+             */
+            owner?: string | null;
+            /**
+             * Audience
+             * @description Hub users this card concerns (ranks it higher in Me)
+             */
+            audience?: string[];
+            /**
+             * Expires At
+             * @description Card leaves the canvas after
+             */
+            expires_at?: string | null;
+            /**
+             * Parts
+             * @description Body composed from the catalog
+             */
+            parts?: (components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["ActionBarPart"])[];
+            /** Actions */
+            actions?: components["schemas"]["CardAction"][];
+            /**
+             * Part Issues
+             * @description Server-set: parts replaced by plain text, and why
+             */
+            part_issues?: string[];
+            /** Body */
+            body?: {
+                [key: string]: unknown;
+            };
+            /** Sources */
+            sources?: components["schemas"]["Source"][];
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /**
+         * CardAction
+         * @description The fixed action list. Hub-side only: none of these changes a system of record.
+         * @enum {string}
+         */
+        CardAction: "open_detail" | "pin" | "watch" | "ask_owner" | "open_source" | "acknowledge";
+        /**
+         * CardKind
+         * @enum {string}
+         */
+        CardKind: "briefing" | "release_slipping" | "go_no_go" | "live_window" | "incident" | "info";
+        /**
+         * CountdownPart
+         * @description Time to (or since) a moment, e.g. a release window opening.
+         */
+        CountdownPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "countdown";
+            /** Label */
+            label: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** DecisionAccepted */
+        DecisionAccepted: {
+            /** Thread Id */
+            thread_id: string;
+            /** Decision */
+            decision: string;
+            /**
+             * Status
+             * @default queued
+             */
+            status: string;
+        };
+        /**
+         * DiffPart
+         * @description What changed, e.g. a config or a version between environments.
+         */
+        DiffPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "diff";
+            /** Rows */
+            rows: components["schemas"]["DiffRow"][];
+        };
+        /** DiffRow */
+        DiffRow: {
+            /** Field */
+            field: string;
+            /** Before */
+            before?: string | null;
+            /** After */
+            after?: string | null;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
+        /** OnCallSlot */
+        OnCallSlot: {
+            /**
+             * Role
+             * @description e.g. primary, secondary, incident commander
+             */
+            role: string;
+            /** Person */
+            person: string;
+            /** Handle */
+            handle?: string | null;
+            /** Until */
+            until?: string | null;
+        };
+        /**
+         * PersonPart
+         * @description A person by name and role. Hub handle only: no phone numbers or personal emails.
+         */
+        PersonPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "person";
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /**
+             * Handle
+             * @description Hub user id, e.g. 'priya.n'
+             */
+            handle?: string | null;
+        };
+        /** ProgressPart */
+        ProgressPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "progress";
+            /** Label */
+            label: string;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** @default neutral */
+            tone: components["schemas"]["Tone"];
+        };
+        /**
+         * QueryRef
+         * @description Reference to an approved query. Validated against ``APPROVED_QUERIES``.
+         */
+        QueryRef: {
+            /** Query */
+            query: string;
+            /** Params */
+            params?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ReviewDecision
+         * @description What the approver sends back; resumes the paused run.
+         */
+        ReviewDecision: {
+            /** Decision */
+            decision: string;
+            /** Reviewer */
+            reviewer: string;
+            /** Edited Draft */
+            edited_draft?: {
+                [key: string]: unknown;
+            } | null;
+            /** Comment */
+            comment?: string | null;
+        };
+        /**
+         * Source
+         * @description Where a fact came from. Every card and answer cites its sources.
+         */
+        Source: {
+            /**
+             * System
+             * @description System of record, e.g. jira, ci, change, alerts, brain
+             */
+            system: string;
+            /**
+             * Ref
+             * @description ID or URL in that system
+             */
+            ref: string;
+            /**
+             * Taught By
+             * @description Person who taught a brain fact
+             */
+            taught_by?: string | null;
+        };
+        /**
+         * SparklinePart
+         * @description A small trend line. Points are inline or come from an approved query.
+         */
+        SparklinePart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "sparkline";
+            /** Label */
+            label: string;
+            /** Points */
+            points?: number[] | null;
+            /** Unit */
+            unit?: string | null;
+            /**
+             * Threshold
+             * @description Draw a line at this value
+             */
+            threshold?: number | null;
+            data_ref?: components["schemas"]["QueryRef"] | null;
+        };
+        /**
+         * StatPart
+         * @description One number with a label, e.g. 'Auth rate 97.2% (-0.4)'.
+         */
+        StatPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stat";
+            /** Label */
+            label: string;
+            /** Value */
+            value?: number | string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Delta */
+            delta?: number | null;
+            /** @default neutral */
+            tone: components["schemas"]["Tone"];
+            data_ref?: components["schemas"]["QueryRef"] | null;
+        };
+        /**
+         * Status
+         * @enum {string}
+         */
+        Status: "ok" | "warn" | "fail" | "pending" | "unknown";
+        /** StatusItem */
+        StatusItem: {
+            /** Label */
+            label: string;
+            status: components["schemas"]["Status"];
+            /** Detail */
+            detail?: string | null;
+        };
+        /**
+         * StatusListPart
+         * @description Gates, checks, environments: a list of labelled statuses.
+         */
+        StatusListPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "status_list";
+            /** Title */
+            title?: string | null;
+            /** Items */
+            items: components["schemas"]["StatusItem"][];
+        };
+        /** TablePart */
+        TablePart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "table";
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows?: (string | number | null)[][];
+        };
+        /** TextPart */
+        TextPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "text";
+            /** Text */
+            text: string;
+        };
+        /** TimelineEvent */
+        TimelineEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Label */
+            label: string;
+            /** @default neutral */
+            tone: components["schemas"]["Tone"];
+        };
+        /** TimelinePart */
+        TimelinePart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "timeline";
+            /** Events */
+            events: components["schemas"]["TimelineEvent"][];
+        };
+        /**
+         * Tone
+         * @description Meaning, not colour. The web maps tones to colours that also differ in lightness.
+         * @enum {string}
+         */
+        Tone: "neutral" | "good" | "warn" | "bad" | "info";
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
     };
-    /**
-     * CardKind
-     * @enum {string}
-     */
-    CardKind: "briefing" | "release_slipping" | "go_no_go" | "live_window" | "incident" | "info";
-    /** DecisionAccepted */
-    DecisionAccepted: {
-      /** Thread Id */
-      thread_id: string;
-      /** Decision */
-      decision: string;
-      /**
-       * Status
-       * @default queued
-       */
-      status: string;
-    };
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ValidationError"][];
-    };
-    /**
-     * ReviewDecision
-     * @description What the approver sends back; resumes the paused run.
-     */
-    ReviewDecision: {
-      /** Decision */
-      decision: string;
-      /** Reviewer */
-      reviewer: string;
-      /** Edited Draft */
-      edited_draft?: {
-        [key: string]: unknown;
-      } | null;
-      /** Comment */
-      comment?: string | null;
-    };
-    /**
-     * Source
-     * @description Where a fact came from. Every card and answer cites its sources.
-     */
-    Source: {
-      /**
-       * System
-       * @description System of record, e.g. jira, ci, change, alerts, brain
-       */
-      system: string;
-      /**
-       * Ref
-       * @description ID or URL in that system
-       */
-      ref: string;
-      /**
-       * Taught By
-       * @description Person who taught a brain fact
-       */
-      taught_by?: string | null;
-    };
-    /** ValidationError */
-    ValidationError: {
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-      /** Input */
-      input?: unknown;
-      /** Context */
-      ctx?: Record<string, never>;
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  health_health_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    health_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    list_cards_v1_cards_get: {
+        parameters: {
+            query?: {
+                team?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-      };
     };
-  };
-  list_cards_v1_cards_get: {
-    parameters: {
-      query?: {
-        team?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    upsert_card_v1_cards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Card"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    validate_card_v1_cards_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["Card"][];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Card"];
+            };
         };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
     };
-  };
-  upsert_card_v1_cards_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    pin_card_v1_cards__card_id__pin_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Card"];
-      };
+    get_canvas_v1_teams__team__canvas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
+    set_on_call_v1_teams__team__on_call_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["Card"];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnCallSlot"][];
+            };
         };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnCallSlot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
     };
-  };
-  pin_card_v1_cards__card_id__pin_post: {
-    parameters: {
-      query?: never;
-      header?: {
-        "x-teamhub-user"?: string;
-      };
-      path: {
-        card_id: string;
-      };
-      cookie?: never;
+    parts_catalog_v1_catalog_parts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    approved_queries_v1_catalog_queries_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          "application/json": components["schemas"]["Card"];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedQuery"][];
+                };
+            };
         };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
     };
-  };
-  decide_v1_reviews__thread_id__decision_post: {
-    parameters: {
-      query?: never;
-      header?: {
-        "x-teamhub-user"?: string;
-      };
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
+    decide_v1_reviews__thread_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ReviewDecision"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DecisionAccepted"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
 }

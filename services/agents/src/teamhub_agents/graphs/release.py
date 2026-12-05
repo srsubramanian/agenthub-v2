@@ -12,6 +12,7 @@ from teamhub_shared import audit
 from teamhub_shared.connectors.fake import FakeSystems
 from teamhub_shared.models import (
     AgentName,
+    Area,
     Card,
     CardKind,
     ReviewDecision,
@@ -60,6 +61,24 @@ def build_graph(systems: FakeSystems):
                 else "Release window opens within 24 hours"
             ),
             urgency=85 if at_risk else 50,
+            area=Area.changes,
+            owner=change.get("approver"),
+            expires_at=change["window_end"],
+            parts=[
+                {"type": "countdown", "label": "Window opens", "at": change["window_start"]},
+                {
+                    "type": "status_list",
+                    "title": "Go/no-go gates",
+                    "items": [
+                        {"label": "Change approved", "status": "ok", "detail": change["status"]},
+                        {
+                            "label": "Main green",
+                            "status": "fail" if failed else "ok",
+                            "detail": ", ".join(failed) or None,
+                        },
+                    ],
+                },
+            ],
             sources=[Source(system="change", ref=change["id"])]
             + [Source(system="ci", ref=r) for r in failed],
         )

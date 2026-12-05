@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { fetchCards, subscribeLive } from "./api/client";
-import type { Card } from "./api/types";
-import { Canvas } from "./components/Canvas";
+import { useCallback, useEffect, useState } from "react";
+import { fetchCanvas, pinCard, subscribeLive } from "./api/client";
+import type { CanvasSnapshot, Card } from "./api/types";
+import { TeamCanvas } from "./components/TeamCanvas";
+import "./canvas.css";
 
 export interface AppProps {
   team: string;
@@ -9,26 +10,43 @@ export interface AppProps {
   apiBase: string;
 }
 
-export function App({ team, apiBase }: AppProps) {
-  const [cards, setCards] = useState<Card[]>([]);
+export function App({ team, user, apiBase }: AppProps) {
+  const [snapshot, setSnapshot] = useState<CanvasSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(
+    () =>
+      fetchCanvas(apiBase, team).then(
+        (s) => {
+          setSnapshot(s);
+          setError(null);
+        },
+        (e: Error) => setError(e.message),
+      ),
+    [apiBase, team],
+  );
+
   useEffect(() => {
-    fetchCards(apiBase, team).then(setCards, (e: Error) => setError(e.message));
+    load();
+    // Live events carry raw cards; the snapshot resolves data refs, so re-read it on change.
     return subscribeLive(apiBase, (event) => {
-      if (event.type !== "card.upserted") return;
-      const card = event.payload as unknown as Card;
-      if (card.team !== team) return;
-      setCards((prev) => [...prev.filter((c) => c.id !== card.id), card]);
+      const eventTeam = (event.payload as { team?: string }).team;
+      if (eventTeam === team) load();
     });
-  }, [apiBase, team]);
+  }, [apiBase, team, load]);
+
+  const onPin = (card: Card) => {
+    if (card.id) pinCard(apiBase, card.id, user).catch((e: Error) => setError(e.message));
+  };
 
   return (
     <main className="th-app">
-      <header className="th-app__header">
-        <h2>{team}</h2>
-      </header>
-      {error ? <p role="alert">Could not load the canvas: {error}</p> : <Canvas cards={cards} />}
+      {error && <p role="alert">Could not load the canvas: {error}</p>}
+      {snapshot ? (
+        <TeamCanvas snapshot={snapshot} user={user} onPin={onPin} />
+      ) : (
+        !error && <p className="th-canvas__loading">Loading the canvas…</p>
+      )}
     </main>
   );
 }

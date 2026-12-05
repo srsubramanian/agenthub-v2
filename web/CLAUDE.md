@@ -7,9 +7,14 @@ It runs inside the existing portal shell; `index.html` + `src/dev.tsx` are only 
 
 - `src/mount.tsx`: the micro-frontend contract: `mount(el, { team, user, apiBase })` returns an
   unmount function. The portal shell owns routing, auth and global styles.
-- `src/App.tsx`: top-level surface switcher (lens: Me, My teams, Leadership).
-- `src/components/Canvas.tsx`: sorts cards by urgency, renders one large card, the rest compact.
-- `src/components/CardView.tsx`: maps `card.kind` to a renderer in `src/components/cards/`.
+- `src/App.tsx`: loads the team's canvas snapshot and re-reads it on live events.
+- `src/components/TeamCanvas.tsx`: the single non-scrolling screen: `BriefingStrip` (headline,
+  on-call, lens: Me or My team), area tiles (`AreaTile`), the quiet rail for calm areas, and the
+  drill-down `DetailPanel`.
+- `src/canvas/rank.ts`: ranking and layout. The lens changes ranking, never the data.
+- `src/components/CardView.tsx`: the fixed card frame in three sizes (hero, tile, detail).
+- `src/components/parts/PartView.tsx`: one renderer per catalog part, plus tile summaries.
+- `src/canvas.css`: all styles, `th-` prefixed, scoped under `.th-app`.
 - `src/api/client.ts`: REST + WebSocket (`/v1/live`) client.
 - `src/api/generated/`: types generated from the FastAPI OpenAPI schema. **Never edit by hand**;
   run `make types` from the repo root.
@@ -20,7 +25,9 @@ It runs inside the existing portal shell; `index.html` + `src/dev.tsx` are only 
 - Types for API data come only from `src/api/types.ts`, which re-exports generated schema types.
 - Live updates over the WebSocket; no polling.
 - CSS classes prefixed `th-`; no global resets (we share the page with the portal shell).
-- Always show a card's `why` line. At most one large card on the canvas.
+- Always show a card's `why` line. At most one expanded (hero) card on the canvas.
+- New visual building blocks are catalog parts (backend first, then `PartView`), not per-kind
+  components. Unknown parts render their `fallback` text.
 - Accessibility: keyboard reachable, labelled controls; respect `prefers-reduced-motion`.
 
 ## Commands
