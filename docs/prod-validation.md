@@ -97,12 +97,10 @@ Once API access to the shared mailbox lands (for example Microsoft Graph or the 
 - **Keep the session reuse** from step 1, so the mailbox is only read when a session expires.
 - Mailbox contents are never copied to cards, logs, traces or audit.
 
-### Ask before building either
+### Ruled out
 
-Check with security whether the test accounts can use a **TOTP authenticator** (a shared secret
-that generates codes) instead of email OTP, or an MFA exemption limited to test accounts from
-known networks. With TOTP the suite generates its own code from a secret in the vault, with no
-mailbox and no person, and the rest of this section goes away.
+TOTP (an authenticator-app secret) for the test accounts is not available (confirmed 2026-12-05), so
+email OTP stays, with the two stages above.
 
 ## 3. Versioning and allowlisting the suite
 
@@ -181,7 +179,7 @@ decision for `@writes` runs. Secrets and raw trace contents are never written to
 
 ## 8. Does mailbox access remove the need to run locally?
 
-Probably, yes. Once the suite can read its own OTP (or uses TOTP), a person's machine is no longer
+Probably, yes. Once the suite can read its own OTP, a person's machine is no longer
 needed for login, and the suite can run as an ordinary headless job: an ECS task or CodeBuild job in
 AWS, or the team's existing CI. The hub then starts it server-side, like any other agent action, and
 the hub runner isn't needed for this suite. The model, card, artifacts and audit in this doc stay
@@ -230,7 +228,6 @@ OTP", and a person refreshes the session by running the login step once at that 
 
 ## Open decisions (do not assume)
 
-- Whether test accounts can use TOTP or an MFA exemption instead of email OTP.
 - How long a prod login session lasts, which sets how often a person must type an OTP.
 - Who is on duty to supply an OTP for scheduled runs on the dedicated machine.
 - Which mailbox API (Graph, Gmail) and when access lands.
