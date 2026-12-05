@@ -30,17 +30,19 @@ the reference (`teamhub_shared.parts`, `teamhub_shared.edits`, `services/api/...
 
 Do not bake these into code; keep them behind config or an interface and ask first.
 
-- Systems of record, and how each one delivers events
+- Where test results live, the on-call and paging tool, and how each system of record delivers events
 - The pilot teams
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
-- Brain owners, change-risk scoring, Snowflake skills
+- Change-risk scoring, Snowflake skills
 - How the hub runner is packaged and which MDM ships it
 - How long S3 keeps validation artifacts (30 days is a placeholder)
 
-Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as the agent
-runtime; the hub inside the existing portal shell; approvers per review type (release manager,
-on-call lead of the affected team, incident lead); the hub runner in packaged Python. The code still routes every review to the card
-owner, else `TEAMHUB_DEFAULT_APPROVER`.
+Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as the agent runtime;
+the hub inside the existing portal shell; approvers per review type (release manager, on-call lead
+of the affected team, incident lead); the hub runner in packaged Python; Jira for tickets, Jenkins
+for builds and deployments, ServiceNow for change tickets, and CloudWatch or Splunk for alerts; area
+leads own the brain's facts, re-checked every 30 days. The code still routes every review to the
+card owner, else `TEAMHUB_DEFAULT_APPROVER`.
 
 ## Known gaps between the design and the code
 

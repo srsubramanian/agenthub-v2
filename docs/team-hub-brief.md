@@ -145,7 +145,9 @@ Phases are sequential, not to scale; dates are set once the pilot teams are chos
 
 ## Open decisions
 
-- [ ] Confirm the systems of record: ticketing, CI/CD, change management (ServiceNow?), test result store, alerting and on-call tools.
+- [ ] Systems of record (partly decided).
+
+  Decided on 5 December 2026: tickets live in Jira, builds and deployments in Jenkins, change tickets in ServiceNow, and alerts come from CloudWatch or Splunk. Still open: where test results live, and the on-call and paging tool.
 - [ ] Pick the 2 or 3 pilot teams.
 - [x] Agent runtime.
 
@@ -156,7 +158,9 @@ Phases are sequential, not to scale; dates are set once the pilot teams are chos
 - [x] Who approves which review types.
 
   Decided on 5 December 2026: release holds go to the release manager, rollbacks to the on-call lead of the affected team, and status-page updates to the incident lead.
-- [ ] Who owns the brain: verification owners per area and the re-check interval for stale facts.
+- [x] Who owns the brain.
+
+  Decided on 5 December 2026: each area's lead owns and verifies that area's facts, and stale facts are re-checked every 30 days.
 - [ ] Change-risk scoring: build in-house from change history, or use a vendor model.
 - [ ] How the Snowflake debug explorer joins the hub as skills.
 - [x] Hub runner language.
