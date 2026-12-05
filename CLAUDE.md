@@ -121,7 +121,9 @@ how each one is enforced. If a task seems to need breaking one, stop and ask fir
 - Keep PRs small. Add or update tests with every behaviour change.
 - **Docs travel with the code.** A change to behaviour, layout or a decision updates the nearest
   `CLAUDE.md`, the design doc's status line and `docs/README.md` in the same PR.
-- `make test`, `make lint` and `make web-test` pass before a PR is opened.
+- `make test`, `make lint` and `make web-test` pass before a PR is opened. CI
+  (`.github/workflows/ci.yml`) runs them on every PR, on Postgres too, and fails if `make types`
+  would change the generated web types.
 
 ## Claude Code setup
 

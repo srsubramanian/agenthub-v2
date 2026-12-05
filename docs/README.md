@@ -56,4 +56,3 @@ true yet. Remove a line when its fix merges.
 - **No executor.** An approved review is recorded and nothing outside the hub changes.
 - **OpenSearch is not used yet**, and nothing indexes into it.
 - **Live updates are per API process.** Two API instances would not see each other's changes.
-- **No CI.** Tests and lint run only when someone runs them.
