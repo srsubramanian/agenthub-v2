@@ -56,8 +56,8 @@ Every guardrail in the root `CLAUDE.md` and `.claude/rules/agent-safety.md` hold
 kind, the orchestrator included:
 
 - Read-only. A state change is a Review for a named person. Agents never approve.
-- Rules decide, Claude words. No model output picks urgency, kind, an approver, an action, which
-  agent wakes or which agent is asked.
+- Rules decide, Claude words and may add labelled findings (2a). No model output picks urgency,
+  kind, an approver, an action or which agent wakes.
 - One card per agent per thread, built from the parts catalog, with `why`, `urgency` and sources.
 - Meaningful thread IDs. Idempotent events. Audit every read, conclusion, proposal and wake.
 - One team. No sensitive data. Bedrock in production through `teamhub_shared.llm`.
@@ -82,6 +82,7 @@ contract puts it in one reviewed place: one `AgentSpec` per agent in
 | `emits` | hub event types its rules may emit (section 4) | dispatcher |
 | `card_kinds`, `areas` | what it may post and where | outbox, before posting |
 | `reviews` | actions it may draft, each with an approver rule | outbox, before requesting |
+| `investigate`, `investigate_tools` | `off` or `on`, budget, and the subset of `tools` Claude may choose from (section 2a) | tool gateway, spec check (must be a subset of `tools`) |
 | `prompt`, `eval` | files that must exist; eval has at least five scenarios | spec check test |
 
 `ctx` (`AgentContext`) is the only thing a graph gets: `tools` (already filtered to the allowlist),
@@ -136,15 +137,10 @@ drops unknown fields, caps sizes, and runs the cardholder and credential scan (a
 field and audits `tool.redacted`). Each result carries a ready `Source` (system, id, url), so
 citing on the card is the default path.
 
-**Who chooses which tool to call: code (proposed).** In `gather`, code calls tools in a fixed,
-tested plan, as Release does with connectors today. The model never chooses a tool. This keeps
-"rules decide, Claude words" literally true and makes evals exact.
-
-*Later, as a separate decision:* a bounded `investigate` step where Claude picks among the agent's
-read-only tools (budget of calls and tokens) and returns **findings**: short claims, each with a
-source. Findings would show on the card as a labelled hint part. They would never feed `decide`,
-so they could not change urgency, kind or a review. This is the same question as the open
-"change-risk scoring: rules or model hint" decision.
+**Who chooses which tool to call (decided by subra, 2026-12-05): code first, then a bounded
+investigate step.** In `gather`, code calls tools in a fixed, tested plan, as Release does with
+connectors today. After the rules have decided, Claude may look further inside a tight budget and
+add cited findings as a labelled hint. Section 2a has the details.
 
 **First allowlists (hub names, on demo data):**
 
@@ -156,6 +152,43 @@ so they could not change urgency, kind or a review. This is the same question as
 | Knowledge | `brain.search`, hub history reads | none | `known_facts` |
 | Briefing | none (moves to questions only) | `release_status`, `open_alerts`, `test_health` | none |
 | Incident orchestrator | none | `recent_changes`, `open_alerts`, `test_health`, `known_facts` | none |
+
+## 2a. The investigate step
+
+The graph shape becomes `gather` > `decide` > `investigate` > `write` > optional `review`.
+
+**It runs after `decide`, and nothing it produces flows back.** By the time Claude looks around,
+urgency, kind, gates, sources, owner, the review draft and any emitted event are already fixed by
+rules. Findings are not stored in the thread state that `decide` reads on the next run, are not
+part of any answer to another agent, and never go to the brain. This is how "rules decide" stays
+true while Claude does more than word.
+
+- **When:** only when a rule says it is worth it (for example a red gate, or urgency of 60 or
+  more) and the spec has `investigate: on`. Quiet cards cost nothing.
+- **What Claude may call:** the tools in the spec's `investigate_tools`, a subset of the agent's
+  own read-only allowlist, through the same gateway and the same three locks. For the
+  orchestrator, which has no tools, the choices are its `asks`. Arguments are checked against the
+  typed input schema, so the model cannot send free text to a server.
+- **Budget:** 6 calls, 30 seconds and a token cap per run, all config. When the budget ends, the
+  step ends with what it has.
+- **Output: findings.** At most 3, each one short claim plus the ids of the tool results it rests
+  on. Code checks every finding: a cited id must be a result returned in this run, the text passes
+  the sensitive-data scan, and the length cap holds. A finding that fails is dropped and audited.
+- **On the card:** one `findings` part from the parts catalog (a new part, added the usual way),
+  always labelled as Claude's findings and not checked by rules, each with its sources. No
+  findings, no part.
+- **Injection:** this is the one place where text from a system of record reaches a model that
+  can act. What it can do is bounded: read-only tools from a short list, typed arguments, and an
+  output that is only ever a labelled hint. A safety eval plants an instruction in a tool result
+  and asserts that urgency, kind, review and events are identical with the step on and off.
+- **Failure:** any error, timeout or refusal means the card is posted without findings.
+- **Audit:** `investigate.started` (budget), every `tool.call` marked `chosen_by: model`,
+  `investigate.finding`, `investigate.dropped` (with why), `investigate.ended` (calls and tokens
+  used).
+- **Evals:** a scripted fake model in CI; the on/off invariant above runs for every agent scenario.
+
+The guardrail line "the model only rewords title, `why` and a summary" in the root `CLAUDE.md`
+and `.claude/rules/agent-safety.md` gains this step, with these limits, in the PR that builds it.
 
 ## 3. Questions between agents (consults)
 
@@ -276,7 +309,7 @@ questions, not in the first build.
 | Wording | with a fake model: the rules' facts survive rewording, failure falls back | `tests/test_wording.py` (exists) |
 
 All run in CI through one pytest harness that executes the YAML files (this closes TODO item 12).
-Only the wording level ever involves a model, and it is faked in CI. A prompt or rules change bumps
+Only wording and the investigate step involve a model, and it is faked in CI. A prompt or rules change bumps
 the spec `version` and must come with a changed or added scenario.
 
 ## 7. Audit
@@ -310,7 +343,7 @@ this card say that, and which agent said it?".
 | A burst of alerts | One thread per alert; the wake ledger dedupes; the incident thread is keyed by incident, so ten alerts for one incident update one card. Debounce (event layer, not built) reduces runs. |
 | An event arrives late or twice | Existing rules: the ledger drops repeats, an older event never overwrites newer news. Emitted events inherit this through deterministic `raw_id`s. |
 | The orchestrator fails | Specialist cards are unaffected (Ops watch folds its card only after the incident card exists). The wake is retried from the queue; then dead-lettered and audited `wake.failed`. |
-| The model fails or misbehaves | Wording falls back to the rules' words, as today. |
+| The model fails or misbehaves | Wording falls back to the rules' words, as today. Investigate ends without findings; the card is unchanged otherwise. |
 | Someone widens an allowlist by mistake | It is a diff in one spec file; the spec check refuses write tools; `spec.loaded` records the allowlist digest each start, so a change is visible in the audit log too. |
 | A forged `IncidentSuspected` or `AgentAnswered` | Refused at `POST /v1/events` (hub-only types), as `ReviewDecided` is today. |
 
@@ -327,17 +360,19 @@ Small PRs, each with tests and green CI, all on demo data:
 4. **Ops watch** on demo alerts: alert card, asks `recent_changes`, eval, `make event E=alert`.
 5. **Incident orchestrator:** emitted events, correlation rule, incident card, card folding, story
    eval, `make event-story` for an alert after a deploy.
-6. **Eval harness** in CI (can land earlier if the YAML files grow first).
+6. **Investigate step:** the `findings` part, the step on Ops watch and the orchestrator, the
+   on/off invariant eval, the guardrail wording in `CLAUDE.md`.
+7. **Eval harness** in CI (can land earlier if the YAML files grow first).
 
 Later, each its own design check: Quality, Knowledge, the event transport for questions and the
-chat hub agent, real MCP servers once systems of record are chosen, the `investigate` step.
+chat hub agent, real MCP servers once systems of record are chosen.
 
 ## Open decisions
 
 Asked one at a time. Until answered, the build follows the option marked proposed.
 
-1. **How much Claude chooses inside a specialist.** Proposed: code calls tools, Claude only words;
-   a bounded `investigate` step with hint-only findings is a later, separate decision.
+1. ~~How much Claude chooses inside a specialist.~~ **Decided (subra, 2026-12-05):** code calls
+   tools and rules decide; a bounded `investigate` step adds cited, hint-only findings (2a).
 2. **How agents ask each other.** Proposed: direct typed call inside the worker now, hub-only
    events when the chat hub agent needs to cross the process boundary.
 3. **Who owns the incident card.** Proposed: the orchestrator; the Ops watch alert card folds into
