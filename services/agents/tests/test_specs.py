@@ -42,7 +42,8 @@ def test_the_real_specs_keep_the_contract():
 
 
 def test_registry_routes_and_schedules_come_from_the_specs():
-    assert set(REGISTRY) == {AgentName.briefing, AgentName.release}  # off agents have no graph
+    # Quality is off: it has no graph yet.
+    assert set(REGISTRY) == {AgentName.briefing, AgentName.release, AgentName.ops_watch}
     assert {r.name for r in ROUTES} == {
         "release.change-signals",
         "quality.unlinked-runs",
@@ -77,7 +78,13 @@ def _orchestrator(**changes) -> AgentSpec:
         ),
         ([replace(RELEASE, investigate_tools=("ci.recent_runs",))], "investigate is off"),
         ([replace(RELEASE, tools=("scm.merge_pull_request",))], "is not in the catalog"),
-        ([replace(RELEASE, asks=("test_health",))], "which no agent answers"),
+        ([replace(RELEASE, asks=("test_health",))], "is not in the question catalog"),
+        ([BY_NAME[AgentName.ops_watch]], "asks 'recent_changes', which no agent answers"),
+        ([replace(RELEASE, answers={"test_health": print})], "is not in the question catalog"),
+        (
+            [replace(BY_NAME[AgentName.ops_watch], answers=RELEASE.answers)],
+            "answers 'recent_changes', which belongs to release",
+        ),
         ([replace(RELEASE, routes=BY_NAME[AgentName.quality].routes)], "wakes another agent"),
         ([replace(RELEASE, reviews=(ReviewRule("hold_release", "release"),))], "agent as approver"),
         (

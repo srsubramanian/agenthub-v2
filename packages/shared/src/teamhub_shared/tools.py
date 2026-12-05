@@ -15,13 +15,14 @@ import json
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from teamhub_shared import audit
 from teamhub_shared.connectors.base import Alert, ChangeTicket, OnCallShift, PipelineRun
-from teamhub_shared.models import Source
+from teamhub_shared.models import EventType, HubEvent, Source
 from teamhub_shared.parts import looks_like_pan
 
 GATEWAY = "tool-gateway"  # audit actor for refusals, failures and redactions
@@ -53,6 +54,11 @@ class WindowArgs(_Args):
     hours: int = Field(default=24, ge=1, le=168)
 
 
+class HubEventsArgs(_Args):
+    types: list[EventType] = Field(min_length=1, max_length=8)
+    minutes: int = Field(default=120, ge=1, le=1440)
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str  # hub name: <system kind>.<verb>
@@ -70,6 +76,8 @@ CATALOG: dict[str, ToolSpec] = {
         ToolSpec("ci.recent_runs", "ci", WindowArgs, PipelineRun, lambda r: r.id),
         ToolSpec("alerts.open", "alerts", NoArgs, Alert, lambda a: a.id),
         ToolSpec("oncall.current", "oncall", NoArgs, OnCallShift, lambda s: s.handle or s.person),
+        # The hub's own record of what happened (the events that woke agents), not a vendor system.
+        ToolSpec("hub.recent_events", "hub", HubEventsArgs, HubEvent, lambda e: e.key),
     )
 }
 
@@ -85,6 +93,49 @@ def connector_backends(systems: Any) -> dict[str, Backend]:
         "alerts.open": lambda team, a: systems.open_alerts(team),
         "oncall.current": lambda team, a: systems.on_call(team),
     }
+
+
+class EventHistory(Protocol):
+    def recent(self, team: str, types: list[EventType], minutes: int) -> list[HubEvent]: ...
+
+
+class MemoryEventHistory:
+    """Events this worker has seen. Tests, and a worker with no API to ask."""
+
+    def __init__(self) -> None:
+        self.events: dict[str, HubEvent] = {}
+
+    def add(self, event: HubEvent) -> None:
+        self.events[event.key] = event
+
+    def recent(self, team: str, types: list[EventType], minutes: int) -> list[HubEvent]:
+        since = datetime.now(UTC) - timedelta(minutes=minutes)
+        return [
+            e
+            for e in self.events.values()
+            if e.team == team and e.type in types and e.occurred_at >= since
+        ]
+
+
+class ApiEventHistory:
+    """The hub's stored events, read from the API (``GET /v1/events``)."""
+
+    def __init__(self, base_url: str, client: Any | None = None) -> None:
+        import httpx  # noqa: PLC0415 - only the worker needs it
+
+        self.url = f"{base_url.rstrip('/')}/v1/events"
+        self.client = client or httpx.Client(timeout=10)
+
+    def recent(self, team: str, types: list[EventType], minutes: int) -> list[HubEvent]:
+        res = self.client.get(self.url, params={"team": team, "limit": 200})
+        res.raise_for_status()
+        since = datetime.now(UTC) - timedelta(minutes=minutes)
+        events = [HubEvent.model_validate(e) for e in res.json()]
+        return [e for e in events if e.type in types and e.occurred_at >= since]
+
+
+def history_backends(history: EventHistory) -> dict[str, Backend]:
+    return {"hub.recent_events": lambda team, a: history.recent(team, a.types, a.minutes)}
 
 
 @dataclass(frozen=True)

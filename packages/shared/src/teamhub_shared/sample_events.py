@@ -117,25 +117,37 @@ def ticket(
     )
 
 
-def alert(*, team: str = TEAM, raw_id: str | None = None) -> HubEvent:
-    alert_id = f"ALR-{uuid4().hex[:5]}"
+DEMO_ALERT = "ALR-2041"
+
+
+def alert(
+    *,
+    team: str = TEAM,
+    raw_id: str | None = None,
+    alert_id: str | None = None,
+    severity: str = "sev2",
+    resolved: bool = False,
+) -> HubEvent:
+    alert_id = alert_id or f"ALR-{uuid4().hex[:5]}"
     return HubEvent(
-        type=EventType.alert_fired,
+        type=EventType.alert_resolved if resolved else EventType.alert_fired,
         source="alerts",
-        raw_id=raw_id or alert_id,
+        raw_id=raw_id or (f"{alert_id}:resolved" if resolved else alert_id),
         team=team,
         ref=alert_id,
         occurred_at=datetime.now(UTC),
         data={
             "alert_id": alert_id,
-            "severity": "sev2",
+            "severity": severity,
             "title": "Settlement p99 latency over 2s",
             "service": "settlement-service",
         },
     )
 
 
-def samples(change: str, team: str, raw_id: str | None) -> dict[str, Callable[[], HubEvent]]:
+def samples(
+    change: str, team: str, raw_id: str | None, alert_id: str | None = None
+) -> dict[str, Callable[[], HubEvent]]:
     return {
         "build-failed": lambda: build(False, team=team, change=change, raw_id=raw_id),
         "build-passed": lambda: build(True, team=team, change=change, raw_id=raw_id),
@@ -144,7 +156,10 @@ def samples(change: str, team: str, raw_id: str | None) -> dict[str, Callable[[]
         "deployed": lambda: deploy(team=team, change=change, raw_id=raw_id),
         "ticket-approved": lambda: ticket("approved", team=team, change=change, raw_id=raw_id),
         "ticket-on-hold": lambda: ticket("on_hold", team=team, change=change, raw_id=raw_id),
-        "alert": lambda: alert(team=team, raw_id=raw_id),
+        "alert": lambda: alert(team=team, raw_id=raw_id, alert_id=alert_id),
+        "alert-resolved": lambda: alert(
+            team=team, raw_id=raw_id, alert_id=alert_id or DEMO_ALERT, resolved=True
+        ),
     }
 
 
@@ -178,13 +193,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--change", default=CHANGE)
     p.add_argument("--team", default=TEAM)
     p.add_argument("--raw-id", help="Fixed source ID, to try a replay")
+    p.add_argument("--alert", help="Alert ID for alert and alert-resolved (default: a new one)")
     p.add_argument("--pause", type=float, default=4.0, help="Seconds between story steps")
     p.add_argument("--print", action="store_true", help="Print the event instead of sending it")
     args = p.parse_args(argv)
 
     steps = STORY if args.event == "story" else [(args.event, "")]
     for i, (name, note) in enumerate(steps):
-        event = samples(args.change, args.team, args.raw_id)[name]()
+        event = samples(args.change, args.team, args.raw_id, args.alert)[name]()
         if args.print:
             print(json.dumps(event.model_dump(mode="json"), indent=2))
             continue

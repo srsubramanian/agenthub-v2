@@ -33,12 +33,13 @@ step below.
 
 ## Where we are today
 
-Two agents exist, both in `services/agents`, both LangGraph graphs run by `teamhub_agents.worker`.
+Three agents exist, all in `services/agents`, all LangGraph graphs run by `teamhub_agents.worker`.
 
 | Agent | What it does | Data | How it starts |
 | --- | --- | --- | --- |
 | **Release** (`graphs/release.py`) | For one change (e.g. CHG-1042) it reads the change ticket and recent pipeline runs, checks the go/no-go gates (change approved, main green), scores urgency by fixed rules and posts a release card. If a gate is red before the window, it drafts `hold_release` and pauses on `interrupt()` until the named approver decides in the Inbox. | `connectors.fake.demo_systems` | `worker --agent release --ref CHG-1042`, by hand |
 | **Briefing** (`graphs/briefing.py`) | Posts the team briefing card at the top of the canvas: changes in the next 24 hours, failed runs, open alerts, with urgency from a simple formula. | Same fake systems | `worker --agent briefing`, by hand |
+| **Ops watch** (`graphs/ops_watch.py`) | For one alert it posts an incident card in Production health: severity by rule, the on-call owner, and possible related changes, which it asks Release for (it has no CI or change tools). The card closes when the alert resolves. No review drafts yet. | Same fake systems, plus the hub's own event history | `AlertFired`, `AlertResolved` |
 
 With PR 9 (open), both agents gain a `write` node: Claude words the card, the rules still decide
 everything else. Prod validation cards and hub runner result cards come from those tools, not from
@@ -49,7 +50,10 @@ What is missing:
 - `triggers.py` lists EventBridge triggers (`ChangeTicketUpdated`, `PipelineRunFinished`, 08:00 and
   17:00 schedules), but nothing publishes those events and no rules exist in infra.
 - `worker.run` always uses `demo_systems(team)`; there are no real connectors.
-- `AgentName` already names `quality`, `ops_watch` and `knowledge`, but no graphs exist.
+- `AgentName` already names `quality` and `knowledge`, but no graphs exist. Ops watch exists on
+  demo data since 2026-12-05 (`graphs/ops_watch.py`): alert card, on-call owner, and possible
+  related changes that it asks Release for. Runbooks, past incidents and review drafts are not
+  built.
 
 ## The roadmap, in order of payoff
 

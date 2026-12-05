@@ -1,20 +1,24 @@
 # services/agents
 
 The agent worker process. Five ambient LangGraph agents are planned (Release, Quality, Ops watch,
-Knowledge, Briefing). **Briefing** and **Release** exist and are the only ones in `registry.py`;
-the other three are names in `AgentName` with no graph yet (`docs/ambient-agents.md` has the order).
+Knowledge, Briefing). **Briefing**, **Release** and **Ops watch** exist; Quality and Knowledge
+are names in `AgentName` with no graph yet (`docs/ambient-agents.md` has the order).
 Read `.claude/rules/agent-safety.md` before changing anything here.
 
 `docs/specialist-agents.md` is the design for how agents fit together. Built: the agent contract
-(`AgentSpec`) and the tool gateway with per-agent allowlists over connector tools. Not built
-yet: MCP servers behind the gateway, typed questions between
-agents, the incident orchestrator, the investigate step. Do not add tools, MCP clients or
+(`AgentSpec`), the tool gateway with per-agent allowlists over connector tools, and typed
+questions between agents. Not built yet: MCP servers behind the gateway, the incident
+orchestrator, the investigate step. Do not add tools, MCP clients or
 agent-to-agent calls outside that design.
 
 ## Layout
 
 - `graphs/<agent>.py`: one LangGraph `StateGraph` per agent, built by `build_graph(ctx)`.
-- `context.py`: `AgentContext` (`tools`, `llm`, `team`) is all a graph gets. `ctx.tools.call(name,
+- `consults.py`: the consult bus. `ctx.ask(question, thread_id, **args)` asks another agent a
+  typed question from `teamhub_shared.consults.QUESTIONS`; only questions in the spec's `asks`.
+  The answer is typed data or `None` (unknown, never "nothing"). An agent answers with a plain
+  function in its spec's `answers`: its own tools only, no model, no cards, no asking.
+- `context.py`: `AgentContext` (`tools`, `ask`, `llm`, `team`) is all a graph gets. `ctx.tools.call(name,
   thread_id, **args)` goes through the tool gateway (`teamhub_shared.tools`), which allows only
   the tool names in the agent's spec. Graphs never touch a connector directly.
 - `specs/<agent>.py`: one `AgentSpec` per agent (`spec.py`): version, status, what wakes it, the

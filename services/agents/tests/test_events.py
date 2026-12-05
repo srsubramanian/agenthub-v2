@@ -177,7 +177,8 @@ def test_only_the_hubs_decision_by_the_named_approver_on_this_draft_resumes(
 
 
 def test_agents_not_enabled_are_skipped_and_audited(dispatcher, outbox, sink):
-    (result,) = dispatcher.handle(sample_events.alert())
+    unlinked = sample_events.build(False, change=None, run_id="run-950")  # Quality has no graph
+    (result,) = dispatcher.handle(unlinked)
     assert result.outcome == "skipped"
     assert outbox.cards == []
     assert "wake.skipped" in actions(sink)

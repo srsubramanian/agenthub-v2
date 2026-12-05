@@ -28,6 +28,7 @@ from teamhub_shared.connectors.fake import demo_systems
 from teamhub_shared.events import EVENT_SOURCE, from_eventbridge
 from teamhub_shared.llm import make_llm
 from teamhub_shared.models import AgentName, AgentReview, HubEvent, ReviewRequest
+from teamhub_shared.tools import ApiEventHistory
 
 from teamhub_agents.context import context_for
 from teamhub_agents.dispatch import Dispatcher
@@ -162,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
                 ledger=ledger,
                 outbox=outbox,
                 llm=make_llm(settings),  # None = the rules write the cards' words
+                history=ApiEventHistory(args.post_to) if args.post_to else None,
             )
             if args.event:
                 results = dispatcher.handle(read_event(args.event))

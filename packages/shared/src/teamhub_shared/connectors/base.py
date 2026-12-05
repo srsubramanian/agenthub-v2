@@ -15,6 +15,7 @@ class ChangeTicket(BaseModel):
     window_end: datetime
     approver: str | None = None
     branch: str = "main"  # the branch this change ships from
+    service: str | None = None  # the service this change ships, when the ticket says
 
 
 class PipelineRun(BaseModel):

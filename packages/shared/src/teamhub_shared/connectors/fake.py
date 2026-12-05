@@ -39,6 +39,7 @@ def demo_systems(team: str = "payments-core") -> FakeSystems:
                 status="approved",
                 window_start=now + timedelta(hours=6),
                 window_end=now + timedelta(hours=8),
+                service="settlement-service",
                 approver="priya.n",  # fake; approvers per review type are an open decision
             )
         ],

@@ -3,8 +3,8 @@
 from teamhub_shared.models import AgentName
 
 from teamhub_agents.spec import AgentSpec
-from teamhub_agents.specs import briefing, planned, release
+from teamhub_agents.specs import briefing, ops_watch, planned, release
 
-SPECS: tuple[AgentSpec, ...] = (briefing.SPEC, release.SPEC, planned.QUALITY, planned.OPS_WATCH)
+SPECS: tuple[AgentSpec, ...] = (briefing.SPEC, release.SPEC, ops_watch.SPEC, planned.QUALITY)
 
 BY_NAME: dict[AgentName, AgentSpec] = {s.name: s for s in SPECS}
