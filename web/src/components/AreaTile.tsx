@@ -5,6 +5,7 @@ import { CardView } from "./CardView";
 /** How many cards fit in a normal area tile before the rest go behind "+N more". */
 export const TILE_CARDS = 2;
 
+/** One area on the team canvas: a heading with its owners, then its cards, most urgent first. */
 export function AreaTile({
   group,
   hero,
@@ -47,7 +48,7 @@ export function AreaTile({
         </h2>
         {yours && <span className="th-tag th-tag--mine">Yours</span>}
         <span className="th-area__owner">
-          {owners.length ? owners.map((w) => w.owner).join(", ") : "No owner yet"}
+          {owners.length ? `Owner: ${owners.map((w) => w.owner).join(", ")}` : "No owner yet"}
         </span>
       </div>
       <div className="th-area__cards">
@@ -82,7 +83,7 @@ export function AreaTile({
   );
 }
 
-/** Calm areas sit at the edge as one line each. */
+/** Calm areas share one muted panel, one line each. */
 export function QuietRail({
   groups,
   onOpen,
@@ -95,12 +96,16 @@ export function QuietRail({
   if (groups.length === 0) return null;
   return (
     <section className="th-quiet" aria-label="Quiet areas">
-      <h2 className="th-visually-hidden">Quiet areas</h2>
-      <ul>
+      <div className="th-area__head">
+        <h2 className="th-area__label">Quiet areas</h2>
+        <span className="th-area__owner">No action needed</span>
+      </div>
+      <ul className="th-quiet__list">
         {groups.map((g) => {
           const top = g.cards[0];
           return (
             <li key={g.area.id} className="th-quiet__item">
+              <span className="th-dot th-dot--quiet" aria-hidden="true" />
               {onOpenArea ? (
                 <button
                   type="button"
@@ -112,7 +117,7 @@ export function QuietRail({
                 </button>
               ) : (
                 <span className="th-quiet__label">{g.area.label}</span>
-              )}{" "}
+              )}
               {top ? (
                 <button type="button" className="th-quiet__card" onClick={() => onOpen(top)}>
                   {top.title}

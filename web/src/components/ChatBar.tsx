@@ -128,12 +128,22 @@ export function ChatBar({
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
         />
-        <button
-          type="submit"
-          className="th-action th-action--primary"
-          disabled={busy || !text.trim()}
-        >
-          {busy ? "Asking…" : "Ask"}
+        <button type="submit" className="th-action th-chat__send" disabled={busy || !text.trim()}>
+          {busy ? "Asking…" : "Send"}
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
         </button>
         {myEdits.length > 0 && (
           <button

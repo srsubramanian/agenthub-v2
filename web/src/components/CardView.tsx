@@ -67,8 +67,12 @@ export function CardView({
       card.title
     );
 
+  const tone = card.urgency >= 70 ? "hot" : card.urgency >= 40 ? "warm" : "calm";
   return (
     <article className={classes} aria-label={card.title} data-urgency={card.urgency}>
+      <div className="th-card__bar" aria-hidden="true">
+        <span className="th-card__fill" style={{ width: `${Math.max(4, card.urgency)}%` }} />
+      </div>
       <header className="th-card__head">
         <h3 className="th-card__title">{title}</h3>
         <span className="th-card__badges">
@@ -78,9 +82,14 @@ export function CardView({
           )}
           {card.pinned && <span className="th-badge">Pinned</span>}
           {mine && <span className="th-badge th-badge--me">You</span>}
-          <span className="th-card__urgency" aria-label={`Urgency ${card.urgency}`}>
-            {card.urgency}
-          </span>
+          {size !== "hero" && (
+            <span
+              className={`th-card__urgency th-card__urgency--${tone}`}
+              aria-label={`Urgency ${card.urgency}`}
+            >
+              {card.urgency}
+            </span>
+          )}
           {editing && card.id && (
             <button
               type="button"
@@ -89,60 +98,80 @@ export function CardView({
               title="Ask Claude to change this card"
               onClick={() => editing.startAsk(cardSelection)}
             >
-              Ask
+              Ask <Arrow />
             </button>
           )}
         </span>
       </header>
       {askingCard && <AskBox label={`Ask about ${card.title}`} />}
-      <p className="th-card__why">{card.why}</p>
-      {summary && <p className="th-card__summary">{summary}</p>}
-      {showParts && (
-        <div className="th-card__body">
-          {(size === "tile" ? parts.slice(0, 2) : parts).map(({ part, index }) =>
-            partAsk ? (
-              <div
-                key={index}
-                className={`th-card__part${askingPart(index) ? " th-card__part--selected" : ""}`}
-              >
-                <PartView part={part} now={now} />
-                <button
-                  type="button"
-                  className="th-card__part-ask"
-                  aria-label={`Ask about part ${index + 1} of ${card.title}`}
-                  title="Ask Claude to change this part"
-                  onClick={() => editing?.startAsk({ card_id: card.id ?? null, part_index: index })}
+      <div className="th-card__main">
+        {size === "hero" ? (
+          <div className="th-card__lead">
+            <div>
+              <p className="th-card__why">
+                <strong>Why:</strong> {card.why}
+              </p>
+              {card.sources && card.sources.length > 0 && (
+                <p className="th-card__chips">
+                  <SourceList sources={card.sources} chips />
+                </p>
+              )}
+            </div>
+            <UrgencyRing value={card.urgency} tone={tone} />
+          </div>
+        ) : (
+          <p className="th-card__why">{card.why}</p>
+        )}
+        {summary && <p className="th-card__summary">{summary}</p>}
+        {showParts && (
+          <div className="th-card__body">
+            {(size === "tile" ? parts.slice(0, 2) : parts).map(({ part, index }) =>
+              partAsk ? (
+                <div
+                  key={index}
+                  className={`th-card__part${askingPart(index) ? " th-card__part--selected" : ""}`}
                 >
-                  Ask
-                </button>
-                {askingPart(index) && <AskBox label={`Ask about part ${index + 1}`} />}
-              </div>
-            ) : (
-              <PartView key={index} part={part} now={now} />
-            ),
-          )}
-        </div>
-      )}
-      {size === "detail" && card.private_edit_id && editing && (
-        <div className="th-card__private" role="group" aria-label="Your private change">
-          <span>Only you see this change.</span>
-          <button
-            type="button"
-            className="th-action th-action--primary"
-            onClick={() => editing.share(card.private_edit_id!)}
-          >
-            Share with team
-          </button>
-          <button
-            type="button"
-            className="th-action"
-            onClick={() => editing.discard(card.private_edit_id!)}
-          >
-            Discard
-          </button>
-        </div>
-      )}
-      {size === "detail" && <CardMeta card={card} now={now} />}
+                  <PartView part={part} now={now} />
+                  <button
+                    type="button"
+                    className="th-card__part-ask"
+                    aria-label={`Ask about part ${index + 1} of ${card.title}`}
+                    title="Ask Claude to change this part"
+                    onClick={() =>
+                      editing?.startAsk({ card_id: card.id ?? null, part_index: index })
+                    }
+                  >
+                    Ask
+                  </button>
+                  {askingPart(index) && <AskBox label={`Ask about part ${index + 1}`} />}
+                </div>
+              ) : (
+                <PartView key={index} part={part} now={now} />
+              ),
+            )}
+          </div>
+        )}
+        {size === "detail" && card.private_edit_id && editing && (
+          <div className="th-card__private" role="group" aria-label="Your private change">
+            <span>Only you see this change.</span>
+            <button
+              type="button"
+              className="th-action th-action--primary"
+              onClick={() => editing.share(card.private_edit_id!)}
+            >
+              Share with team
+            </button>
+            <button
+              type="button"
+              className="th-action"
+              onClick={() => editing.discard(card.private_edit_id!)}
+            >
+              Discard
+            </button>
+          </div>
+        )}
+        {size === "detail" && <CardMeta card={card} now={now} />}
+      </div>
     </article>
   );
 }
@@ -186,15 +215,15 @@ function CardMeta({ card, now }: { card: Card; now: number }) {
 
 /** Sources as text, or as links when they point somewhere the browser can open (reports,
  * screenshots and traces go through the hub, which hands out a fresh short-lived link). */
-function SourceList({ sources }: { sources: Source[] }) {
+function SourceList({ sources, chips = false }: { sources: Source[]; chips?: boolean }) {
   const apiBase = useApiBase();
   return (
     <>
       {sources.map((s, i) => {
         const href = sourceHref(s.ref, apiBase);
         return (
-          <span key={`${s.system}-${i}`}>
-            {i > 0 && ", "}
+          <span key={`${s.system}-${i}`} className="th-chip">
+            {i > 0 && !chips && <span className="th-visually-hidden">, </span>}
             {href ? (
               <a href={href} target="_blank" rel="noopener noreferrer">
                 {s.system}
@@ -213,4 +242,48 @@ function SourceList({ sources }: { sources: Source[] }) {
 export function cardActions(card: Card): CardAction[] {
   const fromParts = (card.parts ?? []).flatMap((p) => (p.type === "action_bar" ? p.actions : []));
   return [...new Set([...(card.actions ?? []), ...fromParts])].filter((a) => a !== "open_detail");
+}
+
+/** The hero's urgency as a ring: the arc is the score out of 100. */
+function UrgencyRing({ value, tone }: { value: number; tone: string }) {
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className={`th-ring th-ring--${tone}`} aria-label={`Urgency ${value}`} role="img">
+      <svg viewBox="0 0 54 54" aria-hidden="true">
+        <circle className="th-ring__track" cx="27" cy="27" r={r} />
+        <circle
+          className="th-ring__arc"
+          cx="27"
+          cy="27"
+          r={r}
+          strokeDasharray={`${(c * Math.min(100, value)) / 100} ${c}`}
+          transform="rotate(-90 27 27)"
+        />
+      </svg>
+      <span className="th-ring__value" aria-hidden="true">
+        {value}
+      </span>
+    </span>
+  );
+}
+
+export function Arrow() {
+  return (
+    <svg
+      className="th-arrow"
+      width="11"
+      height="11"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="5" y1="12" x2="19" y2="12" />
+      <polyline points="13 6 19 12 13 18" />
+    </svg>
+  );
 }

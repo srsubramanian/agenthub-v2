@@ -7,9 +7,18 @@ It runs inside the existing portal shell; `index.html` + `src/dev.tsx` are only 
 
 - `src/mount.tsx`: the micro-frontend contract: `mount(el, { team, user, apiBase })` returns an
   unmount function. The portal shell owns routing, auth and global styles.
-- `src/App.tsx`: loads the team's canvas snapshot and re-reads it on live events.
+- `src/App.tsx`: loads the team's canvas snapshot and the person's inbox, re-reads them on live
+  events, and switches between the two screens (Canvas, Inbox) and the theme.
+- `src/theme.ts` + `.th-app[data-theme]` in `canvas.css`: dark and light themes share one set of
+  `--th-*` colour variables. The header toggle saves the choice in localStorage; default follows
+  `prefers-color-scheme`. Never hardcode a colour in a component rule: add or reuse a variable.
+- `src/components/TopBar.tsx`: header (wordmark, lens, team) and `HubNav` (screens, inbox count,
+  Dark/Light toggle).
+- `src/components/InboxView.tsx`: the review inbox. Reviews show the draft and what would happen;
+  only the named approver sees Approve / Reject (`decideReview`). No edit-the-draft yet.
 - `src/components/TeamCanvas.tsx`: the single non-scrolling screen: `BriefingStrip` (headline,
-  on-call, lens: Me or My team), area tiles (`AreaTile`), the quiet rail for calm areas, and the
+  on-call), area groups in three columns (`toColumns`: the hero's area in the middle), the quiet
+  panel for calm areas, and the
   drill-down `DetailPanel`. Three depth levels on one screen: team canvas; one area in full
   (`AreaView`: cards by workstream, other areas in the left `AreaRail`, `Breadcrumb` on top); one
   card in the `DetailPanel` on the right. Owners land on their own area. Escape goes up a level.

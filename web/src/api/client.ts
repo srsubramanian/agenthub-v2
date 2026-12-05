@@ -3,6 +3,8 @@ import type {
   CanvasSnapshot,
   Card,
   CardNote,
+  DecisionAccepted,
+  InboxItem,
   LiveEvent,
   Selection,
   Workstream,
@@ -95,6 +97,27 @@ export function editCommand(
   command: EditCommand,
 ): Promise<CanvasEdit> {
   return send(`${apiBase}/v1/edits/${encodeURIComponent(editId)}/${command}`, user, command);
+}
+
+/** A person's inbox: reviews, questions and notices, newest first. */
+export function fetchInbox(apiBase: string, user: string): Promise<InboxItem[]> {
+  return send(`${apiBase}/v1/inbox/${encodeURIComponent(user)}`, user, "inbox", { method: "GET" });
+}
+
+export type Decision = "approve" | "edit" | "reject";
+
+/** Decide a review. Nothing outside the hub changes until an executor acts on an approval. */
+export function decideReview(
+  apiBase: string,
+  threadId: string,
+  user: string,
+  decision: Decision,
+  comment: string | null,
+): Promise<DecisionAccepted> {
+  return send(`${apiBase}/v1/reviews/${encodeURIComponent(threadId)}/decision`, user, "decision", {
+    method: "POST",
+    body: JSON.stringify({ decision, reviewer: user, comment }),
+  });
 }
 
 /** Subscribe to live canvas events. Returns a function that closes the socket. */
