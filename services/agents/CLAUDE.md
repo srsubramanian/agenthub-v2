@@ -31,12 +31,17 @@ agent-to-agent calls outside that design.
   worker start) refuses a broken contract. `specs/planned.py` holds agents with no graph yet.
 - `registry.py`, `routing.py`, `triggers.py`: built from the specs. Do not add a route, schedule
   or builder anywhere else. One EventBridge rule per route.
-- `dispatch.py`: one event -> wakes: dedupe with the wake ledger (`ledger.py`), audit
-  `trigger.received`, run the graph on the thread, post the card and request or withdraw the review
-  (`outbox.py`). `ReviewDecided` resumes the paused run. `sources.py`: local pull or SQS.
+- `dispatch.py`: one event -> wakes: dedupe with the wake ledger (`ledger.py`), take the thread's
+  lease (`leases.py`), audit `trigger.received`, run the graph on the thread, record the card, the
+  review request or withdrawal and the emitted events in the worker's outbox (`effects.py`, table
+  `agent_outbox`), then deliver them through `outbox.py`. `ReviewDecided` resumes the paused run.
+  `sources.py`: local pull or SQS.
+- **More than one worker:** never post a card, touch a review or hand on an emitted event straight
+  from a run. Record it as an `Effect`, so a worker that dies after the run loses nothing, and keep
+  delivery harmless to repeat. Never run a graph without the thread's lease.
 - **Emitted events:** a graph may return `emit: [{type, data}]` with hub-only event types its
   spec lists (`emits`). The dispatcher builds the event (key fixed by type, thread and cause),
-  audits `event.emitted` and handles it in the same call. `announces` in a spec is an event the
+  audits `event.emitted`, keeps it in the outbox and handles it in the same call. `announces` in a spec is an event the
   dispatcher itself publishes after that agent's card is posted. Hub-only incident events that
   arrive from outside are refused. Checkpoints are keyed `team:agent:thread`
   (`dispatch.checkpoint_config`), so agents never share state.

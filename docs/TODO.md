@@ -46,8 +46,9 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 - [ ] Investigate step: measure and cap tokens per run (today: calls, seconds and result size),
   and try it against a real model on demo data before the pilot.
 - [ ] Accept events only for known teams (one team today; `team` comes from the event).
-- [ ] Emitted events live in the dispatcher's memory during a chain. Retried on redelivery today;
-  move them to an outbox table or the bus when the worker runs as more than one instance.
+- [x] Emitted events live in the dispatcher's memory during a chain. Now kept in the worker's
+  outbox (`agent_outbox`) with the run's card and review, and delivered until they land; a thread
+  runs one wake at a time (`docs/event-layer.md`, "More than one worker").
 
 ## Medium
 

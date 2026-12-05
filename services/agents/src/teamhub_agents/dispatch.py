@@ -3,17 +3,22 @@
     event -> routing.route() -> for each wake:
         agent not enabled?        audit wake.skipped
         ledger says seen?         audit wake.duplicate
-        else                      audit trigger.received, run the agent's graph on the wake's
-                                  thread, post its card, request or withdraw its review
+        else                      take the thread's lease, audit trigger.received, run the
+                                  agent's graph on the wake's thread, record its card, review
+                                  request or withdrawal and emitted events in the outbox, then
+                                  deliver them
 
 A ``ReviewDecided`` event resumes the paused run of that thread instead of starting a new one.
+
+Safe with more than one worker: a thread runs one wake at a time (``leases``), and what a run
+produced is kept until delivered (``effects``), so a worker that dies after a run loses nothing.
 """
 
 import hashlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -26,6 +31,7 @@ from teamhub_shared.models import (
     HUB_SOURCE,
     AgentName,
     AgentReview,
+    Card,
     EventType,
     HubEvent,
     ReviewDecision,
@@ -34,6 +40,8 @@ from teamhub_shared.models import (
 from teamhub_shared.tools import EventHistory, MemoryEventHistory
 
 from teamhub_agents.context import Runtime
+from teamhub_agents.effects import MAX_ATTEMPTS, Effect, EffectLog, MemoryEffectLog
+from teamhub_agents.leases import Leases, MemoryLeases, ThreadBusy, held, lease_key
 from teamhub_agents.ledger import WakeLedger
 from teamhub_agents.outbox import Outbox
 from teamhub_agents.registry import REGISTRY
@@ -52,13 +60,15 @@ log = logging.getLogger(__name__)
 ROUTER = "event-router"  # audit actor for routing decisions
 INTERNAL_EVENTS = HUB_ONLY_EVENTS - {EventType.review_decided}  # made here, never received
 MAX_CHAIN = 4  # an outside event may cause at most this many rounds of emitted events
+THREAD_WAIT = 30.0  # seconds a wake waits for another worker to finish the same thread
+SWEEP_AGE = timedelta(seconds=30)  # effects this old with no delivery were left by a lost run
 
 
 @dataclass
 class WakeResult:
     agent: AgentName
     thread_id: str
-    outcome: str  # ran | resumed | stale | refused | duplicate | skipped | failed
+    outcome: str  # ran | resumed | stale | refused | duplicate | skipped
     review: bool = False
 
 
@@ -75,6 +85,9 @@ class Dispatcher:
         specs: dict[AgentName, AgentSpec] | None = None,
         history: EventHistory | None = None,
         mcp: McpServers | None = None,
+        effects: EffectLog | None = None,
+        leases: Leases | None = None,
+        thread_wait: float = THREAD_WAIT,
     ) -> None:
         self.specs = BY_NAME if specs is None else specs
         self.runtime = Runtime(self.specs, systems_for, llm, history, mcp)
@@ -84,6 +97,10 @@ class Dispatcher:
         self.ledger = ledger
         self.outbox = outbox
         self.registry = REGISTRY if registry is None else registry
+        self.effects = MemoryEffectLog() if effects is None else effects
+        self.leases = MemoryLeases() if leases is None else leases
+        self.thread_wait = thread_wait
+        self._delivering: set[int] = set()  # event effects being handled in this call chain
         self._graphs: dict[tuple[AgentName, str], Any] = {}
 
     def _graph(self, agent: AgentName, team: str):
@@ -114,53 +131,79 @@ class Dispatcher:
         if not wakes:
             audit.record(ROUTER, "event.unrouted", event.ref, _detail(event))
             return []
-        results = []
-        emitted: list[HubEvent] = []
-        for wake in wakes:
-            results.append(self._wake(event, wake, cause, emitted))
-        try:
-            for follow_up in emitted:
-                if depth >= MAX_CHAIN:
-                    audit.record(ROUTER, "event.dropped", follow_up.ref, _detail(follow_up))
-                    continue
-                results.extend(self.handle(follow_up, cause, depth + 1))
-        except Exception:
-            # Emitted events live only in this call. If one of them could not be handled, reopen
-            # the wakes that emitted them: the redelivered event runs them again (runs are
-            # idempotent), they emit the same keys, and the failed follow-up is retried.
-            for result in results[: len(wakes)]:
-                if result.outcome == "ran":
-                    self.ledger.finish(event.key, result.agent.value, "failed", "follow-up failed")
-            raise
+        results = [self._wake(event, wake, cause, depth) for wake in wakes]
+        # The events those runs emitted wait in the outbox. Handle them now, outside any lease;
+        # one that fails stays there and is retried (a redelivery or the sweep).
+        for wake, result in zip(wakes, list(results), strict=True):
+            if result.outcome != "skipped":
+                results.extend(self._deliver_events(event.key, wake.agent.value))
         return results
 
-    def _wake(self, event: HubEvent, wake: Wake, cause: str, emitted: list[HubEvent]) -> WakeResult:
+    def deliver_pending(self, older_than: timedelta = SWEEP_AGE) -> int:
+        """Deliver what lost runs left in the outbox (``worker --listen`` calls this between
+        polls). A thread another worker holds is left to it. Returns how many were looked at."""
+        effects = self.effects.pending(older_than=older_than)
+        threads: list[tuple[str, str, str]] = []
+        for effect in effects:
+            if effect.kind == "event":
+                self._deliver_event(effect)
+            elif (t := (effect.team, effect.agent, effect.thread_id)) not in threads:
+                threads.append(t)
+        for team, agent, thread_id in threads:
+            key = lease_key(team, agent, thread_id)
+            if not self.leases.acquire(key, 0):
+                continue
+            try:
+                self._deliver_thread(team, agent, thread_id)
+            finally:
+                self.leases.release(key)
+        return len(effects)
+
+    def _wake(self, event: HubEvent, wake: Wake, cause: str, depth: int) -> WakeResult:
         detail = _detail(event) | {"agent": wake.agent.value, "route": wake.route}
         if wake.agent not in self.registry:
             audit.record(ROUTER, "wake.skipped", wake.thread_id, detail | {"why": "not enabled"})
             return WakeResult(wake.agent, wake.thread_id, "skipped")
-        if not self.ledger.claim(event.key, wake.agent.value, wake.thread_id):
+        agent, team = wake.agent.value, event.team
+        key = lease_key(team, agent, wake.thread_id)
+        if not self.ledger.claim(event.key, agent, wake.thread_id):
             audit.record(ROUTER, "wake.duplicate", wake.thread_id, detail)
+            # Finish delivering what an earlier attempt of this wake left, if nobody else is.
+            if self.leases.acquire(key, 0):
+                try:
+                    self._deliver_thread(team, agent, wake.thread_id)
+                finally:
+                    self.leases.release(key)
             return WakeResult(wake.agent, wake.thread_id, "duplicate")
         spec = self.specs.get(wake.agent)
         try:
-            # Everything this wake writes to the audit log carries the agent's spec version and
-            # the event that started the chain.
-            version = spec.version if spec else None
-            with audit.bind(agent_version=version, cause=cause), self.runtime.bus.run():
-                audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
-                if event.type == EventType.review_decided:
-                    result = self._resume(event, wake)
-                else:
-                    result = self._run(event, wake, cause, emitted)
+            with held(self.leases, key, self.thread_wait):
+                # A run lost before delivery: its results land before this run's.
+                self._deliver_thread(team, agent, wake.thread_id)
+                # Everything this wake writes to the audit log carries the agent's spec version
+                # and the event that started the chain.
+                version = spec.version if spec else None
+                with audit.bind(agent_version=version, cause=cause), self.runtime.bus.run():
+                    audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
+                    if event.type == EventType.review_decided:
+                        result = self._resume(event, wake)
+                    else:
+                        result = self._run(event, wake, cause, depth)
+                # The run is done once its results are in the outbox; delivery is retried.
+                self.ledger.finish(event.key, agent, "done", result.outcome)
+                self._deliver_thread(team, agent, wake.thread_id)
+        except ThreadBusy:
+            # Another worker is on this thread. Leave the event for redelivery.
+            self.ledger.finish(event.key, agent, "failed", "thread busy")
+            audit.record(ROUTER, "wake.busy", wake.thread_id, detail)
+            raise
         except Exception as exc:
-            self.ledger.finish(event.key, wake.agent.value, "failed", repr(exc))
+            self.ledger.finish(event.key, agent, "failed", repr(exc))
             audit.record(ROUTER, "wake.failed", wake.thread_id, detail | {"error": repr(exc)[:300]})
             raise
-        self.ledger.finish(event.key, wake.agent.value, "done", result.outcome)
         return result
 
-    def _run(self, event: HubEvent, wake: Wake, cause: str, emitted: list[HubEvent]) -> WakeResult:
+    def _run(self, event: HubEvent, wake: Wake, cause: str, depth: int) -> WakeResult:
         graph = self._graph(wake.agent, event.team)
         config = checkpoint_config(event.team, wake.agent, wake.thread_id)
         state = {
@@ -181,7 +224,7 @@ class Dispatcher:
             # The dispatcher, not the agent, says the card is up; it copies the waking event's data.
             announced = {"type": spec.announces[event.type].value, "data": event.data}
             emits.append((ROUTER, announced))
-        # Build (and so validate) the follow-up events before anything is posted. The key is
+        # Build (and so validate) the follow-up events before anything is recorded. The key is
         # the same for the same cause, so a re-run emits a duplicate and the chain cannot loop.
         cause_id = hashlib.sha256(cause.encode()).hexdigest()[:16]
         follow_ups = [
@@ -199,24 +242,95 @@ class Dispatcher:
             )
             for actor, e in emits
         ]
-        for card in cards:
-            self.outbox.post_card(card)
-        for actor, follow_up in follow_ups:
-            audit.record(
-                actor,
-                "event.emitted",
-                wake.thread_id,
-                {"event": follow_up.key, "type": follow_up.type.value},
-            )
-            emitted.append(follow_up)
+        team, thread = event.team, wake.thread_id
+        effects = [Effect("card", team, thread, c.model_dump(mode="json")) for c in cards]
         if request:
-            self.outbox.request_review(
-                wake.thread_id, AgentReview(team=event.team, agent=wake.agent, request=request)
-            )
-            return WakeResult(wake.agent, wake.thread_id, "ran", review=True)
-        # A newer run that needs no review supersedes the paused one: withdraw its request.
-        self.outbox.withdraw_review(wake.agent, wake.thread_id)
-        return WakeResult(wake.agent, wake.thread_id, "ran")
+            review = AgentReview(team=team, agent=wake.agent, request=request)
+            effects.append(Effect("review_request", team, thread, review.model_dump(mode="json")))
+        else:
+            # A newer run that needs no review supersedes the paused one: withdraw its request.
+            effects.append(Effect("review_withdraw", team, thread, {"agent": wake.agent.value}))
+        for actor, follow_up in follow_ups:
+            emitted = {"event": follow_up.key, "type": follow_up.type.value}
+            audit.record(actor, "event.emitted", thread, emitted)
+            payload = {
+                "event": follow_up.model_dump(mode="json"),
+                "cause": cause,
+                "depth": depth + 1,
+            }
+            effects.append(Effect("event", team, thread, payload))
+        if not self.effects.record(event.key, wake.agent.value, effects):
+            # An earlier attempt of this wake recorded its results; those are the ones delivered.
+            log.info("wake %s/%s already recorded; keeping the first", event.key, wake.agent.value)
+        return WakeResult(wake.agent, wake.thread_id, "ran", review=request is not None)
+
+    def _deliver_thread(self, team: str, agent: str, thread_id: str) -> None:
+        """Deliver a thread's cards and reviews in the order recorded. Call with its lease held.
+        Stops at the first failure, so nothing lands out of order."""
+        for effect in self.effects.pending(thread=(team, agent, thread_id)):
+            if effect.kind == "event":
+                continue
+            try:
+                self._apply(effect)
+            except Exception as exc:  # noqa: BLE001 - kept in the outbox and retried
+                self._delivery_failed(effect, exc)
+                return
+            self.effects.delivered(effect)
+
+    def _apply(self, effect: Effect) -> None:
+        p = effect.payload
+        if effect.kind == "card":
+            self.outbox.post_card(Card.model_validate(p))
+        elif effect.kind == "review_request":
+            self.outbox.request_review(effect.thread_id, AgentReview.model_validate(p))
+        elif effect.kind == "review_withdraw":
+            self.outbox.withdraw_review(AgentName(p["agent"]), effect.thread_id)
+        else:
+            raise ValueError(f"not a thread effect: {effect.kind}")
+
+    def _deliver_events(self, event_key: str, agent: str) -> list[WakeResult]:
+        results: list[WakeResult] = []
+        for effect in self.effects.pending(event_key=event_key, agent=agent):
+            if effect.kind == "event":
+                results.extend(self._deliver_event(effect))
+        return results
+
+    def _deliver_event(self, effect: Effect) -> list[WakeResult]:
+        if effect.id in self._delivering:
+            return []  # already being handled further up this chain
+        p = effect.payload
+        follow_up = HubEvent.model_validate(p["event"])
+        if p["depth"] > MAX_CHAIN:
+            audit.record(ROUTER, "event.dropped", follow_up.ref, _detail(follow_up))
+            self.effects.delivered(effect)
+            return []
+        self._delivering.add(effect.id)
+        try:
+            results = self.handle(follow_up, p["cause"], p["depth"])
+        except Exception as exc:  # noqa: BLE001 - kept in the outbox and retried
+            self._delivery_failed(effect, exc)
+            return []
+        finally:
+            self._delivering.discard(effect.id)
+        self.effects.delivered(effect)
+        return results
+
+    def _delivery_failed(self, effect: Effect, exc: Exception) -> None:
+        attempts = self.effects.failed(effect, repr(exc))
+        action = "effect.abandoned" if attempts >= MAX_ATTEMPTS else "effect.failed"
+        log.warning("%s %s for %s: %r", action, effect.kind, effect.thread_id, exc)
+        audit.record(
+            ROUTER,
+            action,
+            effect.thread_id,
+            {
+                "event": effect.event_key,
+                "agent": effect.agent,
+                "kind": effect.kind,
+                "attempts": attempts,
+                "error": repr(exc)[:300],
+            },
+        )
 
     def _allowed(
         self,

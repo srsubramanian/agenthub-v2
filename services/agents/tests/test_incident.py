@@ -361,7 +361,7 @@ def test_an_alert_named_like_another_thread_cannot_touch_its_paused_review(dispa
         sample_events.alert(alert_id=THREAD)
 
 
-def test_a_failure_mid_chain_is_retried_when_the_event_is_redelivered(sink):
+def test_a_failure_mid_chain_stays_in_the_outbox_until_it_lands(sink):
     class FlakyOutbox(MemoryOutbox):
         fail = True
 
@@ -374,15 +374,33 @@ def test_a_failure_mid_chain_is_retried_when_the_event_is_redelivered(sink):
     outbox = FlakyOutbox()
     dispatcher = make_dispatcher(outbox)
     dispatcher.handle(ago(sample_events.deploy(), 12))
-    alert = fired(raw_id="alert-1")
-    with pytest.raises(ConnectionError):
-        dispatcher.handle(alert)
-    assert cards(outbox, AgentName.incident) == []
-    # The queue delivers the alert again: Ops watch re-runs, emits the same event, and this
-    # time the incident card and the review arrive.
-    outcomes = [(r.agent.value, r.outcome) for r in dispatcher.handle(alert)]
+    outcomes = [(r.agent.value, r.outcome) for r in dispatcher.handle(fired(raw_id="alert-1"))]
+    # The runs finished; the incident card's delivery failed once and was kept, and the next
+    # time the chain touched that thread it landed, card first, then the review.
     assert outcomes[:2] == [("ops_watch", "ran"), ("incident", "ran")]
+    assert "effect.failed" in [e.action for e in sink.entries]
     assert len(cards(outbox, AgentName.incident)) == 1 and THREAD in outbox.reviews
+    assert dispatcher.deliver_pending(older_than=timedelta(0)) == 0  # nothing left behind
+
+
+def test_the_sweep_delivers_what_nobody_else_will(sink):
+    class DownOutbox(MemoryOutbox):
+        down = True
+
+        def request_review(self, thread_id, review):
+            if self.down:
+                raise ConnectionError("the API is down")
+            super().request_review(thread_id, review)
+
+    outbox = DownOutbox()
+    dispatcher = make_dispatcher(outbox)
+    dispatcher.handle(ago(sample_events.deploy(), 12))
+    dispatcher.handle(fired(raw_id="alert-2"))
+    assert THREAD not in outbox.reviews
+    outbox.down = False
+    assert dispatcher.deliver_pending(older_than=timedelta(hours=1)) == 0  # too fresh to sweep
+    assert dispatcher.deliver_pending(older_than=timedelta(0)) >= 1
+    assert THREAD in outbox.reviews
 
 
 def test_a_credential_in_an_alert_never_reaches_a_card_or_the_audit_log(dispatcher, outbox, sink):
