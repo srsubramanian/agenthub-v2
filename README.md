@@ -7,7 +7,7 @@ Python backend (one uv workspace, two processes: API + agent worker) and a React
 
 ```bash
 cp .env.example .env          # fill in what you need; never commit it
-make install                  # uv sync + npm install (needs uv and Node 22)
+make install                  # uv sync + npm install (needs uv, Python 3.12 and Node 22.22+)
 make test && make web-test
 make api                      # http://localhost:8000/docs, MCP at /mcp/
 uv run python -m teamhub_agents.worker --agent briefing --team payments-core --post-to http://localhost:8000
