@@ -1,6 +1,7 @@
 # Team Hub design docs
 
-Start with the root [`CLAUDE.md`](../CLAUDE.md): its **Design guardrails** section is the short list
+Start with the [project brief](team-hub-brief.md): the vision, design principles and guardrails
+that every change must follow, copied from subra's Claude Doc. Then the root [`CLAUDE.md`](../CLAUDE.md): its **Design guardrails** section is the short list
 of decisions that must not be undone. These docs hold the reasoning and the detail. Each doc ends
 with its own open decisions.
 
@@ -29,16 +30,23 @@ the reference (`teamhub_shared.parts`, `teamhub_shared.edits`, `services/api/...
 
 Do not bake these into code; keep them behind config or an interface and ask first.
 
-- Systems of record, and how each one delivers events
-- The pilot team
-- Agent runtime: self-hosted LangGraph or LangSmith Agent Server
-- Portal shell or standalone
+- Where test results live, the on-call and paging tool, and how each system of record delivers
+  events
+- The pilot teams
 - Where approver role holders come from in production (today: the on-call schedule, then
   `TEAMHUB_RELEASE_MANAGER`, `TEAMHUB_ON_CALL_LEADS`, `TEAMHUB_INCIDENT_LEADS`, then
   `TEAMHUB_DEFAULT_APPROVER`), and who approves a page (today: the card owner)
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
-- Brain owners, change-risk scoring, Snowflake skills
+- Change-risk scoring, Snowflake skills
+- How the hub runner is packaged and which MDM ships it
 - How long S3 keeps validation artifacts (30 days is a placeholder)
+
+Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as the agent runtime;
+the hub inside the existing portal shell; approvers per review type (release manager, on-call lead
+of the affected team, incident lead); the hub runner in packaged Python; Jira for tickets, Jenkins
+for builds and deployments, ServiceNow for change tickets, and CloudWatch or Splunk for alerts; area
+leads own the brain's facts, re-checked every 30 days. The code routes reviews by type in
+`teamhub_shared.approvers`.
 
 ## Known gaps between the design and the code
 

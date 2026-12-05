@@ -18,8 +18,13 @@ Check, in order:
    a Review, or anything but the named person deciding a review; a colour that is not a `--th-*`
    variable or UI checked in one theme only; a page that scrolls or a new free-form canvas;
    cross-team features; a model call outside `teamhub_shared.llm`.
-7. Docs: behaviour changed but the nearest `CLAUDE.md`, the design doc status or `docs/README.md`
-   did not.
+7. The design principles and guardrails in `docs/team-hub-brief.md`. Run
+   `python3 tools/check_guardrails.py` and report anything it prints as a blocker. Then check by
+   reading what the script cannot: data pulled from systems of record rather than typed by people,
+   a calm canvas with one big card at a time, every card saying why it is there, sources on every
+   answer, nothing sensitive on cards, data kept in our AWS accounts. A break is a blocker.
+8. Docs: behaviour changed but the nearest `CLAUDE.md`, the design doc status or `docs/README.md`
+   did not, or the brief changed here without the Doc (or the reverse).
 
 Report findings as `file:line`, severity (blocker / should-fix / nit), and a concrete fix. Do not edit
 files. If everything is fine, say so in one line.

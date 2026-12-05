@@ -1,14 +1,28 @@
 # Team Hub
 
-Team Hub is one living canvas for 13 application teams and leadership. Ambient agents watch systems
+Team Hub is one living canvas for application teams and their leadership. Ambient agents watch systems
 of record (Jira, CI/CD, change tickets, test runs, alerts, Snowflake) and post cards, inbox items and
 review requests. The canvas sorts cards by urgency, so it reshapes itself around what matters now.
 
 Phase 1 pilot: Briefing and Release agents, read-only, team canvas and inbox.
 
-**Scope today: one team.** The 13-team and leadership views are the goal, not the current build.
+**Scope today: one team.** Multi-team and leadership views may come later; they are not the current build.
 Design every screen, agent and query for one team (`payments-core` in demo data). Keep `team` as a
 parameter, but do not build cross-team or leadership views until asked.
+
+## Project brief (binding)
+
+@docs/team-hub-brief.md
+
+The brief above is a copy of subra's Team Hub project brief. Its design principles and guardrails
+bind every change here, together with the design guardrails below. Follow them strictly. If a task
+would break one, stop and ask subra before writing code; never work around it. If the brief and
+this file disagree, ask. Change the brief in its Doc first, then re-export it to `docs/`.
+
+What is enforced: `tools/check_guardrails.py` checks the rules code can check (model calls only
+through `teamhub_shared.llm`, no API/worker cross-imports, append-only history, theme colours only,
+no random thread IDs, this file loads the brief). `make lint`, CI and a Claude Code Stop hook run
+it. Everything else is checked by the `reviewer` agent and in PR review.
 
 ## Repo map
 
@@ -40,7 +54,8 @@ make listen         # worker in ambient mode: wakes agents on events (docs/event
 make event E=build-failed  # fire a sample event at the API; make event-story, make incident-story
 make mcp-pins       # what each MCP server offers now against the pins in the tool catalog
 make test           # pytest across the workspace
-make lint / fmt     # ruff
+make lint / fmt     # ruff (lint also runs the design guardrail checks)
+make guardrails     # tools/check_guardrails.py on its own
 make web / web-test # Vite dev server / vitest
 make types          # regenerate TS types from the FastAPI OpenAPI schema
 make runner         # hub runner example; then make runner-ask (see docs/hub-runner.md)
@@ -135,15 +150,24 @@ how each one is enforced. If a task seems to need breaking one, stop and ask fir
 - `.claude/rules/`: path-scoped guidance (python, api-contracts, agent-safety, frontend, migrations).
 - `.claude/skills/`: `add-agent`, `add-card-type`, `release-checklist`.
 - `.claude/agents/`: `reviewer`, `security-auditor`, `test-writer`.
-- `.claude/hooks/`: `format.sh` after edits, `guard-secrets.sh` before shell commands.
+- `.claude/hooks/`: `format.sh` after edits, `guard-secrets.sh` before shell commands,
+  `check-guardrails.sh` before Claude finishes a turn (sends broken guardrails back to fix).
 
 Settings are not inherited from parent folders: if you start Claude inside a subfolder, that folder
 needs its own deny rules. Review changes to any `CLAUDE.md` in PRs and keep this file under 200 lines.
 
 ## Open decisions (do not assume)
 
-Systems of record, pilot team, agent runtime (self-hosted LangGraph vs LangSmith Agent Server),
-portal shell vs standalone, where approver role holders come from (routing by review type is
-decided: `teamhub_shared.approvers`), brain owners, change-risk scoring, Snowflake skills, whether
-a shared edit needs the card owner's approval, how each system delivers events, artifact retention. Ask before baking any of these into code; keep them behind config or connector
-interfaces. Each design doc ends with its own open decisions.
+The test result store and the on-call and paging tool, pilot teams, where approver role holders
+come from in production and who approves a page, change-risk scoring, Snowflake skills, the hub
+runner's packaging and MDM, whether a shared edit needs the card owner's approval, how each system
+delivers events, artifact retention. Ask before baking any of these into code; keep them behind
+config or connector interfaces. Each design doc ends with its own open decisions.
+
+Decided on 2026-12-05 (see the brief): the agent runtime is self-hosted LangGraph on ECS, woken by
+EventBridge through SQS; the hub is a micro-frontend in the existing portal shell, which owns
+sign-in and the theme; release holds go to the release manager, rollbacks to the affected team's
+on-call lead and status-page updates to the incident lead (routing by review type is in
+`teamhub_shared.approvers`); the hub runner is packaged Python; tickets live in Jira, builds and
+deployments in Jenkins, change tickets in ServiceNow, and alerts come from CloudWatch or Splunk;
+each area's lead owns and verifies that area's facts in the brain, re-checked every 30 days.

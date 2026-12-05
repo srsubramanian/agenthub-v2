@@ -1,7 +1,7 @@
 # Team Hub
 
-One living canvas for a team's daily work, kept alive by ambient agents. The goal is 13 application
-teams and leadership; **today it is built for one team** on made-up demo data.
+One living canvas for a team's daily work, kept alive by ambient agents. It may grow to more teams and
+leadership; **today it is built for one team** on made-up demo data.
 Python backend (one uv workspace, two processes: API + agent worker) and a React micro-frontend.
 
 ## Quick start

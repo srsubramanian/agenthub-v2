@@ -14,7 +14,9 @@
       "Bash(npm run typecheck:*)",
       "Bash(git status)",
       "Bash(git diff:*)",
-      "Bash(git log:*)"
+      "Bash(git log:*)",
+      "Bash(python3 tools/check_guardrails.py)",
+      "Bash(make guardrails)"
     ],
     "deny": [
       "Read(./.env)",
@@ -49,6 +51,13 @@
         "matcher": "Edit|MultiEdit|Write",
         "hooks": [
           { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh" }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-guardrails.sh" }
         ]
       }
     ]

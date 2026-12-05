@@ -34,7 +34,10 @@ test:
 	uv run pytest
 
 lint:
-	uv run ruff check . && uv run ruff format --check .
+	uv run ruff check . && uv run ruff format --check . && python3 tools/check_guardrails.py
+
+guardrails:         ## Design guardrails from docs/team-hub-brief.md that code can check
+	python3 tools/check_guardrails.py
 
 fmt:
 	uv run ruff check --fix . && uv run ruff format .
