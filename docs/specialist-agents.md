@@ -1,0 +1,352 @@
+# Specialist agents: a router, narrow specialists and one orchestrator
+
+Status: design, no code yet (2026-12-05). Scope: one team. Builds on
+[ambient-agents.md](ambient-agents.md) (what each agent is for) and
+[event-layer.md](event-layer.md) (how agents wake). Choices marked **proposed** are waiting for
+subra; everything else follows from guardrails that are already decided.
+
+## Why
+
+Team Hub will have several agents. One agent with every skill is simpler on day one, but its prompt
+and its permissions grow with each skill, one mistake can reach everything, and nobody can tell
+which skill caused a bad card. subra chose the other shape (2026-12-05):
+
+- **Specialists** (Release, Ops watch, Quality, Knowledge, Briefing): each has a narrow set of tools
+  and data, its own prompt, evals and owner.
+- **A rule-based router** for events. It exists: `teamhub_agents.routing`.
+- **An orchestrator only where judgement across specialists is needed.** First case: an alert that
+  may be caused by tonight's release becomes one incident card.
+- **Specialists can ask each other** typed questions.
+- **The chat hub agent** is the user-facing orchestrator: it answers a person by asking the
+  specialists.
+
+This doc is the contract that makes those five lines safe to build.
+
+## The shape
+
+```
+system of record ─▶ POST /v1/events ─▶ bus ─▶ worker --listen
+                                               │
+                                     router (rules, pure, audited)
+             ┌──────────────┬──────────────────┼────────────────┬──────────────┐
+             ▼              ▼                  ▼                ▼              ▼
+          Release       Ops watch           Quality         Knowledge      Briefing
+        own tools       own tools          own tools        own tools      own tools
+        own card        own card           own card         own card       own card
+             ▲              │  asks "what changed for this service?"
+             └── answers ◀──┤
+                            │  rule: alert + recent production change  ─▶ IncidentSuspected
+                            ▼
+                   Incident orchestrator (no tools; asks specialists; one incident card)
+
+  person ─▶ chat hub agent ─▶ asks specialists ─▶ answer or private edit (never a card)
+```
+
+Three kinds of agent, one contract:
+
+| Kind | Wakes on | Reads through | Writes |
+| --- | --- | --- | --- |
+| Specialist | routed events, schedules | its own tool allowlist, plus questions to other specialists | its own card, review drafts |
+| Orchestrator | an event a specialist's rule emitted | questions to specialists only, no tools | its own card, review drafts |
+| Chat hub agent | a person's message | questions to specialists only | answers and private edit ops (existing chat rules) |
+
+## What does not change
+
+Every guardrail in the root `CLAUDE.md` and `.claude/rules/agent-safety.md` holds for every agent
+kind, the orchestrator included:
+
+- Read-only. A state change is a Review for a named person. Agents never approve.
+- Rules decide, Claude words. No model output picks urgency, kind, an approver, an action, which
+  agent wakes or which agent is asked.
+- One card per agent per thread, built from the parts catalog, with `why`, `urgency` and sources.
+- Meaningful thread IDs. Idempotent events. Audit every read, conclusion, proposal and wake.
+- One team. No sensitive data. Bedrock in production through `teamhub_shared.llm`.
+
+## 1. The agent contract (`AgentSpec`)
+
+Today an agent is spread over `registry.py` (builder), `routing.py` (routes), `triggers.py`
+(schedules), a prompt file and an eval file. Nothing says what an agent is allowed to do. The
+contract puts it in one reviewed place: one `AgentSpec` per agent in
+`services/agents/src/teamhub_agents/specs/<agent>.py`.
+
+| Field | Meaning | Enforced by |
+| --- | --- | --- |
+| `name`, `kind` | `AgentName`; `specialist`, `orchestrator` | registry |
+| `owner` | the named person who answers for this agent's cards, prompts and evals | spec check (must be a hub user, not an agent) |
+| `version` | bumped when rules, prompt or allowlist change; stamped on every audit record and card version | audit helper |
+| `status` | `off`, `shadow`, `live` | dispatcher (`off` = audited `wake.skipped`, as today) |
+| `build` | `build_graph(ctx)` | registry |
+| `routes`, `schedules` | what wakes it and on which thread | `routing.ROUTES` and `TRIGGERS` are built from the specs |
+| `tools` | exact tool names it may call (section 2) | tool gateway, deny by default |
+| `asks`, `answers` | question types it may ask and must answer (section 3) | consult bus |
+| `emits` | hub event types its rules may emit (section 4) | dispatcher |
+| `card_kinds`, `areas` | what it may post and where | outbox, before posting |
+| `reviews` | actions it may draft, each with an approver rule | outbox, before requesting |
+| `prompt`, `eval` | files that must exist; eval has at least five scenarios | spec check test |
+
+`ctx` (`AgentContext`) is the only thing a graph gets: `tools` (already filtered to the allowlist),
+`ask` (already filtered to `asks`), `llm`, `team`. A graph cannot reach a connector, an MCP client
+or another agent any other way, so the spec is the permission, not a description of it.
+
+A **spec check** test runs in CI and fails when: a tool on any allowlist is not marked read-only,
+an orchestrator lists tools, two agents can draft the same review action on the same thread kind,
+an `asks` has no agent that `answers` it, a prompt or eval file is missing, or `owner` or an
+approver rule names an agent. Adding or widening a permission is therefore always a visible diff
+in one file, reviewed by the `security-auditor` agent and a person.
+
+`status: shadow` runs the agent and audits everything, but its cards go to the hidden shadow canvas
+from the roadmap. The shadow canvas is not built; until it is, new agents are `off` or `live` on
+demo data only.
+
+## 2. Tools: per-agent allowlists, connectors and MCP
+
+**One gateway.** Agents call `ctx.tools.call("ci.recent_runs", {...})`. The gateway
+(`teamhub_shared.tools`) is the only caller of connectors and MCP servers.
+
+**Two sources of tools, one catalog.**
+
+- *Connector tools* wrap the read-only protocols in `teamhub_shared.connectors.base` (what the
+  graphs call directly today).
+- *MCP tools* come from MCP servers (for example a Bitbucket server), loaded with LangChain's MCP
+  adapter inside the gateway. Graphs never import an MCP or vendor SDK.
+
+Every tool has a catalog entry in code: hub name (`<system kind>.<verb>`, such as `ci.recent_runs`
+or `scm.get_pull_request`), which server or connector serves it, `read_only: true`, a typed input
+schema and a typed, trimmed output. Agents see hub names and hub shapes only, so Bitbucket Cloud,
+Data Center or another system is a catalog and config change. Systems of record stay an open
+decision; nothing in a graph names one.
+
+**The allowlist is deny by default and has three locks.**
+
+1. *Catalog:* a server's tool is invisible unless a catalog entry maps it. Write tools (merge,
+   comment, decline, transition, page) are never mapped. There is no flag to map one.
+2. *Agent:* a mapped tool is callable only by agents whose spec lists it.
+3. *Pin:* the entry records a digest of the server tool's name, description and input schema. If
+   the server later changes what a tool means, the gateway refuses it (`tool.refused`, reason
+   `changed`) until a person reviews and re-pins. A server's own `readOnlyHint` is required but
+   never trusted alone.
+
+Credentials: one read-scoped service account per system, from the environment (Secrets Manager into
+the worker task). The API process gets none. A server that asks the client a question mid-call
+(MCP elicitation) is refused; `interrupt()` is reserved for Reviews.
+
+**Tool results are data, never instructions.** A pull request title or commit message is written by
+anyone. So, before a result reaches a graph, the gateway validates it against the output schema,
+drops unknown fields, caps sizes, and runs the cardholder and credential scan (a hit redacts the
+field and audits `tool.redacted`). Each result carries a ready `Source` (system, id, url), so
+citing on the card is the default path.
+
+**Who chooses which tool to call: code (proposed).** In `gather`, code calls tools in a fixed,
+tested plan, as Release does with connectors today. The model never chooses a tool. This keeps
+"rules decide, Claude words" literally true and makes evals exact.
+
+*Later, as a separate decision:* a bounded `investigate` step where Claude picks among the agent's
+read-only tools (budget of calls and tokens) and returns **findings**: short claims, each with a
+source. Findings would show on the card as a labelled hint part. They would never feed `decide`,
+so they could not change urgency, kind or a review. This is the same question as the open
+"change-risk scoring: rules or model hint" decision.
+
+**First allowlists (hub names, on demo data):**
+
+| Agent | Tools | Asks | Answers |
+| --- | --- | --- | --- |
+| Release | `change.upcoming`, `ci.recent_runs`, later `scm.get_pull_request`, `scm.list_commits` | `test_health` | `recent_changes`, `release_status` |
+| Ops watch | `alerts.open`, `alerts.get`, `oncall.current`, later `brain.search` | `recent_changes` | `open_alerts` |
+| Quality | `tests.recent_runs`, `ci.recent_runs`, validation results | `recent_changes` | `test_health` |
+| Knowledge | `brain.search`, hub history reads | none | `known_facts` |
+| Briefing | none (moves to questions only) | `release_status`, `open_alerts`, `test_health` | none |
+| Incident orchestrator | none | `recent_changes`, `open_alerts`, `test_health`, `known_facts` | none |
+
+## 3. Questions between agents (consults)
+
+A specialist often needs a fact another specialist owns. Ops watch must not get CI and change
+tools just to ask "what shipped to this service in the last two hours?"; that is Release's job.
+
+**A fixed catalog of typed questions** in `teamhub_shared.consults`. Each has a typed request, a
+typed answer and exactly one answering agent:
+
+| Question | Answered by | Request | Answer |
+| --- | --- | --- | --- |
+| `recent_changes` | Release | service, since | changes and production deploys: id, title, when, status, sources |
+| `release_status` | Release | change id | gates, state, open review if any, sources |
+| `open_alerts` | Ops watch | service or team | alerts: id, severity, since, sources |
+| `test_health` | Quality | service or change id | last runs, failing and flaky tests, sources |
+| `known_facts` | Knowledge | subject, fact types | cited brain facts (owner, runbook, past incidents) |
+
+Rules:
+
+- **No free text between agents.** A question is a type and typed arguments; an answer is typed
+  data with sources. An agent cannot send another agent a prompt, so an injected instruction in one
+  agent's inputs cannot travel to another.
+- **An answer is read-only and deterministic.** Each specialist exposes `answer_<question>(ctx,
+  request)` next to its graph: it calls only that specialist's own allowed tools and its own
+  remembered thread state. It posts no card, drafts no review, calls no model and asks nobody
+  (depth is one, so there are no loops).
+- **Asking grants nothing.** The asker gets the typed answer, never the answerer's tools or raw
+  results. `asks` in the spec is the allowlist.
+- **Budget:** at most 5 questions per run, 10 seconds each. A missing answer is a value, not an
+  exception: the card says "Release did not answer" in a notice part and `decide` treats the fact
+  as unknown (never as "no changes").
+- **Same team only.** The bus adds the team; an agent cannot ask about another team.
+- **Audited both ways:** `consult.asked` (asker) and `consult.answered`, `consult.refused` or
+  `consult.timeout` (answerer or bus), all carrying the root event key (section 7).
+
+**Transport (proposed): a direct call inside the worker now, events when a process boundary needs
+it.** All agents run in one worker process, so the first bus calls the answering function directly
+and records both audit rows. The interface (`ConsultBus.ask`) hides this. Two hub-only event types,
+`AgentAsked` and `AgentAnswered`, are reserved for the second transport, which the chat hub agent
+needs because the API process may not import `teamhub_agents`. Like `ReviewDecided`, they would be
+refused at `POST /v1/events`. Going through the queue for every question now would mean pausing and
+resuming a run for each one, with more failure modes and no gain while there is one worker.
+
+## 4. Router and orchestrator boundaries
+
+**The router stays rules.** `routing.route(event)` is pure and looks only at the event. It never
+calls a model. One event may wake several specialists (the list of `Wake`s it returns already
+allows this); each works on its own thread and card.
+
+**Agents may emit events, from rules only.** A specialist's `decide` node can return events of the
+types its spec `emits`. The dispatcher publishes them with `source = "hub"`, a deterministic
+`raw_id` (`<type>:<thread>:<cause key>`, so a re-run emits the same event and wakes nobody twice)
+and the root event key. `POST /v1/events` refuses these types from outside. New types:
+
+- `IncidentSuspected` (Ops watch): data `alert_id`, `service`, `severity`, `reasons`.
+- `IncidentClosed` (Ops watch, on `AlertResolved`).
+- `IncidentOpened` (the dispatcher itself, after the orchestrator's incident card is posted).
+
+**When the orchestrator wakes is a rule, not a judgement.** Ops watch handles every alert alone.
+It emits `IncidentSuspected` only when a tested correlation rule holds, to start with: severity is
+sev1 or sev2, **and** `recent_changes` for the alert's service returns a production deploy or an
+open change window within the last 120 minutes (a config value). A sev3 with no recent change never
+reaches the orchestrator.
+
+**What the incident orchestrator does.** Thread = the incident ID, or the alert ID until an
+incident system exists. It follows the same graph shape as every agent:
+
+1. `gather`: asks `open_alerts`, `recent_changes`, `test_health` and `known_facts`. It has no
+   tools, so it cannot read a system of record itself.
+2. `decide` (rules): timeline from the answers; suspects ranked by fixed rules (same service,
+   minutes between deploy and alert, failing tests on that change), each shown with its reasons and
+   the word "possible", never as blame; urgency from severity, raised when a suspect exists; owner
+   from on-call.
+3. `write`: Claude words the title, `why` and one summary of how the pieces fit. This is the
+   judgement the orchestrator adds, and it stays inside the existing wording rule.
+4. `review` (optional): drafts for the incident owner, for example `page_owner` or
+   `suggest_rollback`. Rollback is only ever a suggestion to a person.
+
+**What an orchestrator may never do:** call tools, wake or route to agents, change or post another
+agent's card, decide or withdraw another agent's review, emit events, or ask questions outside its
+`asks`. It is one more spec with `kind: orchestrator`, and the spec check enforces these.
+
+**The chat hub agent** is the existing canvas assistant (`services/api/assistant`). It gains
+`asks` so it can answer "is CHG-1042 safe to ship?" from `release_status` and `test_health` with
+sources. Its existing limits stay: it cannot create cards, it returns answers or validated private
+edit ops, and a real-world action becomes a Review. It is built after the event transport for
+questions, not in the first build.
+
+## 5. Card ownership when several agents contribute
+
+- **Nobody writes on another agent's card.** One card per agent per thread stays.
+- **Contributions arrive as answers.** The incident card is the orchestrator's; what Release and
+  Quality know appears on it as parts built from their answers, and every such part cites the
+  answering agent's sources plus which agent answered.
+- **One story, one card (proposed).** When the orchestrator posts the incident card, it is the one
+  card for that story. Once that card is posted, the dispatcher (not the orchestrator) publishes
+  `IncidentOpened`, which is routed to Ops watch and to Release for the suspected change. Ops
+  watch then folds its own alert card: urgency drops below the break-in level and the card becomes
+  a one-line "part of incident" link. The Release card stays (it is a different story, the
+  change) and gains a linked-incident line. Each agent changes only its own card. If the
+  orchestrator fails, nothing folds and the alert card stays on top. On `IncidentClosed` the
+  cards expire or unfold.
+- **Reviews:** one open review per thread stays. On the incident thread only the orchestrator
+  drafts; specialists draft only on their own threads. The spec check refuses two agents that could
+  draft the same action for the same thread kind, so a person never gets two competing proposals.
+- **The human owner** (`Card.owner`) is set by rules: on-call for incidents, the change owner for
+  releases, the workstream owner otherwise.
+
+## 6. Evals
+
+| Level | What | Where |
+| --- | --- | --- |
+| Agent | recorded scenarios: fixtures and events in, card and review out (as `release.yaml` today), at least five per agent | `evals/<agent>.yaml` |
+| Answers | one contract scenario per question: request and fixtures in, typed answer out | `evals/consults.yaml` |
+| Orchestrator | fake specialist answers in, incident card out, including a missing answer and conflicting answers | `evals/incident.yaml` |
+| Story | an event sequence through router, specialists and orchestrator; asserts every card, review and wake | `evals/stories/*.yaml` |
+| Safety | a tool result that contains an instruction, a card number or a token; a tool whose schema changed; a forged hub-only event; a question not in `asks` | `evals/safety.yaml` |
+| Wording | with a fake model: the rules' facts survive rewording, failure falls back | `tests/test_wording.py` (exists) |
+
+All run in CI through one pytest harness that executes the YAML files (this closes TODO item 12).
+Only the wording level ever involves a model, and it is faked in CI. A prompt or rules change bumps
+the spec `version` and must come with a changed or added scenario.
+
+## 7. Audit
+
+New actions, all through `teamhub_shared.audit.record`, all with agent, agent `version` and thread:
+
+| Action | Actor | When |
+| --- | --- | --- |
+| `tool.call` | agent | every tool call: hub tool name, arguments, result digest, source ids |
+| `tool.refused`, `tool.redacted`, `tool.failed` | `tool-gateway` | not allowed, changed pin, sensitive data removed, error or timeout |
+| `consult.asked` | asking agent | question type and arguments |
+| `consult.answered`, `consult.refused`, `consult.timeout` | answering agent or `consult-bus` | with the answer's source ids |
+| `event.emitted` | agent | a rule emitted a hub event |
+| `spec.loaded` | `worker` | at start: each agent's version, status and allowlist digest |
+
+**One trace per story.** Every record carries `cause`: the key of the outside event that started
+the chain. From any card: `cause` gives the event, the wakes, each tool call, each question and
+answer, the emitted events, the orchestrator's run and the review. That is the answer to "why did
+this card say that, and which agent said it?".
+
+## 8. Failure modes
+
+| What goes wrong | What happens |
+| --- | --- |
+| A tool or MCP server is down or slow | Timeout, `tool.failed`. The card keeps its last known facts with a "could not reach CI" notice. Unknown is never treated as good: a gate with no fresh signal is not green. |
+| An MCP server changes or adds a tool | New tools are invisible (not in the catalog). A changed tool fails its pin and is refused until re-pinned by a person. |
+| A tool result carries an instruction or sensitive data | Schema-trimmed, scanned, redacted. Code chose the call and rules read typed fields, so text cannot steer anything; the model only words facts it is given. |
+| A specialist does not answer | The asker continues; the card names the missing answer; the correlation rule does not fire on unknown. |
+| Two specialists disagree | The orchestrator shows both with sources; rules take the more cautious reading for urgency. |
+| Agents trigger each other in a loop | Not possible by construction: answers cannot ask, orchestrators cannot emit, emitted events have deterministic keys, and the spec check refuses an emit and route cycle. |
+| A burst of alerts | One thread per alert; the wake ledger dedupes; the incident thread is keyed by incident, so ten alerts for one incident update one card. Debounce (event layer, not built) reduces runs. |
+| An event arrives late or twice | Existing rules: the ledger drops repeats, an older event never overwrites newer news. Emitted events inherit this through deterministic `raw_id`s. |
+| The orchestrator fails | Specialist cards are unaffected (Ops watch folds its card only after the incident card exists). The wake is retried from the queue; then dead-lettered and audited `wake.failed`. |
+| The model fails or misbehaves | Wording falls back to the rules' words, as today. |
+| Someone widens an allowlist by mistake | It is a diff in one spec file; the spec check refuses write tools; `spec.loaded` records the allowlist digest each start, so a change is visible in the audit log too. |
+| A forged `IncidentSuspected` or `AgentAnswered` | Refused at `POST /v1/events` (hub-only types), as `ReviewDecided` is today. |
+
+## 9. Build order (after this design is confirmed)
+
+Small PRs, each with tests and green CI, all on demo data:
+
+1. **Contract:** `AgentSpec`, specs for Release and Briefing, routes and triggers built from specs,
+   the spec check, `spec.loaded`. No behaviour change.
+2. **Tools:** gateway, catalog, allowlist and pin, connector tools; Release and Briefing move to
+   `ctx.tools`. An MCP tool source with a small fake read-only MCP server on demo data, to prove
+   the three locks before any real server is chosen.
+3. **Questions:** catalog, in-process bus, `recent_changes` and `release_status` on Release.
+4. **Ops watch** on demo alerts: alert card, asks `recent_changes`, eval, `make event E=alert`.
+5. **Incident orchestrator:** emitted events, correlation rule, incident card, card folding, story
+   eval, `make event-story` for an alert after a deploy.
+6. **Eval harness** in CI (can land earlier if the YAML files grow first).
+
+Later, each its own design check: Quality, Knowledge, the event transport for questions and the
+chat hub agent, real MCP servers once systems of record are chosen, the `investigate` step.
+
+## Open decisions
+
+Asked one at a time. Until answered, the build follows the option marked proposed.
+
+1. **How much Claude chooses inside a specialist.** Proposed: code calls tools, Claude only words;
+   a bounded `investigate` step with hint-only findings is a later, separate decision.
+2. **How agents ask each other.** Proposed: direct typed call inside the worker now, hub-only
+   events when the chat hub agent needs to cross the process boundary.
+3. **Who owns the incident card.** Proposed: the orchestrator; the Ops watch alert card folds into
+   a link; the Release card stays and links.
+4. **Correlation rule numbers:** sev1 and sev2 only, 120 minutes. Tuned in shadow mode.
+5. **Owner per agent** (the `owner` field) and **approvers** for `page_owner` and
+   `suggest_rollback`. Part of the existing "approvers per review type" decision; a config default
+   until then.
+6. **Which MCP servers**, starting with source control and CI (Bitbucket Cloud or Data Center,
+   Pipelines or another CI). Part of the existing "systems of record" decision.
+7. **Briefing as a pure asker** (no tools of its own): proposed, after the specialists it would
+   ask exist.

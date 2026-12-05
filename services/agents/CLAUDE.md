@@ -5,6 +5,10 @@ Knowledge, Briefing). **Briefing** and **Release** exist and are the only ones i
 the other three are names in `AgentName` with no graph yet (`docs/ambient-agents.md` has the order).
 Read `.claude/rules/agent-safety.md` before changing anything here.
 
+Design for what comes next, not built yet: `docs/specialist-agents.md` (one `AgentSpec` per agent,
+per-agent tool allowlists and MCP behind a gateway, typed questions between agents, the incident
+orchestrator). Do not add tools, MCP clients or agent-to-agent calls outside that design.
+
 ## Layout
 
 - `graphs/<agent>.py`: one LangGraph `StateGraph` per agent, built by `build_graph(systems, llm=None)`.
