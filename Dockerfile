@@ -7,6 +7,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY packages ./packages
 COPY services ./services
+COPY migrations ./migrations
 RUN uv sync --frozen --no-dev --all-packages
 ENV PATH="/app/.venv/bin:$PATH"
 CMD ["uvicorn", "teamhub_api.main:app", "--host", "0.0.0.0", "--port", "8000"]

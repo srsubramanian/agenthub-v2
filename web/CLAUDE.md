@@ -16,6 +16,10 @@ It runs inside the existing portal shell; `index.html` + `src/dev.tsx` are only 
 - `src/components/parts/PartView.tsx`: one renderer per catalog part, plus tile summaries.
 - `src/canvas.css`: all styles, `th-` prefixed, scoped under `.th-app`.
 - `src/api/client.ts`: REST + WebSocket (`/v1/live`) client.
+- Editing: `src/components/ChatBar.tsx` (ask about the whole canvas; Keep / Share / Undo; your
+  private changes), `AskBox.tsx` (the prompt beside a clicked card or part), `src/editing/`
+  (`EditingContext` so cards can open an ask box without prop drilling; `withPreview`). Previews and
+  kept edits are tagged "Preview" / "Only you see this". Notes live in the detail panel.
 - `src/api/generated/`: types generated from the FastAPI OpenAPI schema. **Never edit by hand**;
   run `make types` from the repo root.
 

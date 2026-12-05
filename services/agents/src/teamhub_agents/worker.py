@@ -8,9 +8,13 @@ import argparse
 import json
 import logging
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import httpx
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from teamhub_shared import audit
 from teamhub_shared.config import get_settings
 from teamhub_shared.connectors.fake import demo_systems
 from teamhub_shared.models import AgentName
@@ -21,25 +25,37 @@ from teamhub_agents.triggers import thread_id_for
 log = logging.getLogger("teamhub_agents.worker")
 
 
-def get_checkpointer():
-    settings = get_settings()
-    if settings.database_url:
-        # Production: Aurora via langgraph-checkpoint-postgres (install the [aws] extra).
-        from langgraph.checkpoint.postgres import PostgresSaver  # noqa: PLC0415
+@contextmanager
+def persistence() -> Iterator[BaseCheckpointSaver]:
+    """Postgres checkpointer and audit log when TEAMHUB_DATABASE_URL is set, memory otherwise.
 
-        cm = PostgresSaver.from_conn_string(settings.database_url)
-        saver = cm.__enter__()
-        saver.setup()
-        return saver
-    return InMemorySaver()
+    With Postgres a run paused for review survives the process: the API (or a later worker run)
+    resumes it from the checkpoint by thread ID.
+    """
+    settings = get_settings()
+    if not settings.database_url:
+        yield InMemorySaver()
+        return
+    # Production: Aurora via langgraph-checkpoint-postgres (install the [aws] extra).
+    from langgraph.checkpoint.postgres import PostgresSaver  # noqa: PLC0415
+
+    previous = audit.get_sink()
+    audit.set_sink(audit.SyncPostgresAuditSink(settings.database_url))
+    try:
+        with PostgresSaver.from_conn_string(settings.database_url) as saver:
+            saver.setup()
+            yield saver
+    finally:
+        audit.set_sink(previous)
 
 
 def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     systems = demo_systems(team)  # TODO: real connectors once systems of record are confirmed
-    graph = REGISTRY[agent](systems).compile(checkpointer=get_checkpointer())
     thread_id = thread_id_for(agent, team=team, ref=ref)
     config = {"configurable": {"thread_id": thread_id}}
-    return graph.invoke({"team": team, "thread_id": thread_id}, config)
+    with persistence() as checkpointer:
+        graph = REGISTRY[agent](systems).compile(checkpointer=checkpointer)
+        return graph.invoke({"team": team, "thread_id": thread_id}, config)
 
 
 def main(argv: list[str] | None = None) -> int:

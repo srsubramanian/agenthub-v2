@@ -1,18 +1,80 @@
-import type { CanvasSnapshot, Card, LiveEvent } from "./types";
+import type { CanvasEdit, CanvasSnapshot, Card, CardNote, LiveEvent, Selection } from "./types";
 
-export async function fetchCanvas(apiBase: string, team: string): Promise<CanvasSnapshot> {
-  const res = await fetch(`${apiBase}/v1/teams/${encodeURIComponent(team)}/canvas`);
-  if (!res.ok) throw new Error(`canvas: ${res.status}`);
-  return res.json();
+// The portal shell will supply an SSO token; until then the X-Teamhub-User header stands in.
+const who = (user: string) => ({ "X-Teamhub-User": user });
+
+async function send<T>(
+  url: string,
+  user: string,
+  what: string,
+  init: RequestInit = { method: "POST" },
+): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { ...who(user), ...(init.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  if (!res.ok) {
+    let detail = `${res.status}`;
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // keep the status code
+    }
+    throw new Error(`${what}: ${detail}`);
+  }
+  return res.json() as Promise<T>;
 }
 
-export async function pinCard(apiBase: string, cardId: string, user: string): Promise<Card> {
-  const res = await fetch(`${apiBase}/v1/cards/${encodeURIComponent(cardId)}/pin`, {
-    method: "POST",
-    headers: { "X-Teamhub-User": user },
+export function fetchCanvas(apiBase: string, team: string, user: string): Promise<CanvasSnapshot> {
+  return send(`${apiBase}/v1/teams/${encodeURIComponent(team)}/canvas`, user, "canvas", {
+    method: "GET",
   });
-  if (!res.ok) throw new Error(`pin: ${res.status}`);
-  return res.json();
+}
+
+export function pinCard(apiBase: string, cardId: string, user: string): Promise<Card> {
+  return send(`${apiBase}/v1/cards/${encodeURIComponent(cardId)}/pin`, user, "pin");
+}
+
+export function unpinCard(apiBase: string, cardId: string, user: string): Promise<Card> {
+  return send(`${apiBase}/v1/cards/${encodeURIComponent(cardId)}/unpin`, user, "unpin");
+}
+
+export function addNote(
+  apiBase: string,
+  cardId: string,
+  user: string,
+  text: string,
+): Promise<CardNote> {
+  return send(`${apiBase}/v1/cards/${encodeURIComponent(cardId)}/notes`, user, "note", {
+    method: "POST",
+    body: JSON.stringify({ text }),
+  });
+}
+
+/** Ask the canvas assistant for a change. Returns a private preview (or a review request). */
+export function askCanvas(
+  apiBase: string,
+  team: string,
+  user: string,
+  request: string,
+  selection: Selection | null,
+): Promise<CanvasEdit> {
+  return send(`${apiBase}/v1/teams/${encodeURIComponent(team)}/ask`, user, "ask", {
+    method: "POST",
+    body: JSON.stringify({ request, selection }),
+  });
+}
+
+export type EditCommand = "keep" | "share" | "discard" | "undo";
+
+export function editCommand(
+  apiBase: string,
+  editId: string,
+  user: string,
+  command: EditCommand,
+): Promise<CanvasEdit> {
+  return send(`${apiBase}/v1/edits/${encodeURIComponent(editId)}/${command}`, user, command);
 }
 
 /** Subscribe to live canvas events. Returns a function that closes the socket. */

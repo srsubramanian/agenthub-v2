@@ -1,61 +1,216 @@
-"""In-memory store for local/dev and tests. A Postgres store will implement the same methods."""
+"""Storage for the canvas. Two implementations behind one async interface:
+
+- ``MemoryStore``: local/dev and tests, used when ``TEAMHUB_DATABASE_URL`` is unset.
+- ``PostgresStore`` (``pg_store.py``): Aurora-compatible PostgreSQL.
+
+History is append-only: every change to a card writes a new ``CardVersion`` and every change a team
+can see writes a ``CanvasEvent``. The latest card is kept separately for fast reads only.
+"""
 
 import asyncio
+import logging
+from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 
 from fastapi import WebSocket
-from teamhub_shared.models import Card, LiveEvent, OnCallSlot
+from teamhub_shared.models import (
+    CanvasEdit,
+    CanvasEvent,
+    Card,
+    CardNote,
+    CardVersion,
+    EditStatus,
+    InboxItem,
+    LiveEvent,
+    OnCallSlot,
+)
 from teamhub_shared.queries import FakeQueryResolver, QueryResolver
 
+log = logging.getLogger(__name__)
 
-class MemoryStore:
+
+def sort_cards(cards: list[Card]) -> list[Card]:
+    return sorted(cards, key=lambda c: (not c.pinned, -c.urgency, c.created_at))
+
+
+class Store(ABC):
+    """What the API needs from storage. Methods that change state also log a CanvasEvent."""
+
     def __init__(self, resolver: QueryResolver | None = None) -> None:
-        self.cards: dict[str, Card] = {}
-        self.on_call: dict[str, list[OnCallSlot]] = {}
-        self.team_names: dict[str, str] = {}
         self.listeners: set[WebSocket] = set()
         # Production: a resolver over a read-only cache the agent workers fill. The API itself holds
         # no credentials for systems of record.
         self.resolver: QueryResolver = resolver or FakeQueryResolver()
-        self._lock = asyncio.Lock()
 
-    def list_cards(self, team: str | None = None, *, include_expired: bool = False) -> list[Card]:
-        now = datetime.now(UTC)
-        cards = [
-            c
-            for c in self.cards.values()
-            if (team is None or c.team == team) and (include_expired or not c.is_expired(now))
-        ]
-        return sorted(cards, key=lambda c: (not c.pinned, -c.urgency, c.created_at))
+    # --- cards ------------------------------------------------------------------------------------
 
-    def get_card(self, card_id: str) -> Card | None:
-        return self.cards.get(card_id)
+    @abstractmethod
+    async def list_cards(
+        self,
+        team: str | None = None,
+        *,
+        include_expired: bool = False,
+        include_hidden: bool = False,
+    ) -> list[Card]: ...
+
+    @abstractmethod
+    async def get_card(self, card_id: str) -> Card | None: ...
+
+    @abstractmethod
+    async def _write_card(self, card: Card, version: CardVersion) -> Card:
+        """Store ``card`` as the latest and append ``version``. Assigns the version number."""
+
+    async def save_card(
+        self,
+        card: Card,
+        *,
+        author: str,
+        change: str,
+        request: str | None = None,
+        edit_id: str | None = None,
+    ) -> Card:
+        """Write a new version of a card (agent post, shared edit, undo, pin) and tell the team."""
+        card = card.model_copy(update={"private_edit_id": None})
+        version = CardVersion(
+            card_id=card.id,
+            version=0,  # assigned inside _write_card, under a lock
+            card=card,
+            author=author,
+            change=change,
+            request=request,
+            edit_id=edit_id,
+        )
+        saved = await self._write_card(card, version)
+        await self.emit(
+            CanvasEvent(
+                team=saved.team,
+                type="card.upserted",
+                actor=author,
+                subject_id=saved.id,
+                payload={"version": saved.version, "change": change, "edit_id": edit_id},
+            ),
+            live_payload=saved.model_dump(mode="json"),
+        )
+        return saved
 
     async def upsert_card(self, card: Card) -> Card:
-        async with self._lock:
-            self.cards[card.id] = card
-        await self.broadcast(LiveEvent(type="card.upserted", payload=card.model_dump(mode="json")))
-        return card
+        """An agent posts or refreshes a card."""
+        return await self.save_card(card, author=str(card.agent), change="agent.upsert")
 
-    async def set_on_call(self, team: str, slots: list[OnCallSlot]) -> list[OnCallSlot]:
-        async with self._lock:
-            self.on_call[team] = slots
-        await self.broadcast(
-            LiveEvent(
-                type="oncall.updated",
-                payload={"team": team, "slots": [s.model_dump(mode="json") for s in slots]},
-            )
+    @abstractmethod
+    async def card_versions(self, card_id: str) -> list[CardVersion]: ...
+
+    # --- team -------------------------------------------------------------------------------------
+
+    @abstractmethod
+    async def team_name(self, team: str) -> str: ...
+
+    @abstractmethod
+    async def set_team_name(self, team: str, name: str) -> None: ...
+
+    @abstractmethod
+    async def get_on_call(self, team: str) -> list[OnCallSlot]: ...
+
+    @abstractmethod
+    async def _write_on_call(self, team: str, slots: list[OnCallSlot]) -> None: ...
+
+    async def set_on_call(
+        self, team: str, slots: list[OnCallSlot], actor: str = "briefing"
+    ) -> list[OnCallSlot]:
+        await self._write_on_call(team, slots)
+        payload = {"team": team, "slots": [s.model_dump(mode="json") for s in slots]}
+        await self.emit(
+            CanvasEvent(team=team, type="oncall.updated", actor=actor, payload=payload),
+            live_payload=payload,
         )
         return slots
 
-    def clear(self) -> None:
-        self.cards.clear()
-        self.on_call.clear()
-        self.team_names.clear()
+    # --- edits ------------------------------------------------------------------------------------
+
+    @abstractmethod
+    async def _write_edit(self, edit: CanvasEdit) -> None: ...
+
+    @abstractmethod
+    async def get_edit(self, edit_id: str) -> CanvasEdit | None: ...
+
+    @abstractmethod
+    async def list_edits(
+        self, team: str, *, author: str | None = None, statuses: set[EditStatus] | None = None
+    ) -> list[CanvasEdit]:
+        """Oldest first."""
+
+    async def save_edit(self, edit: CanvasEdit, actor: str) -> CanvasEdit:
+        """Store the edit's new status. Private edits are logged but not broadcast."""
+        edit = edit.model_copy(update={"updated_at": datetime.now(UTC)})
+        await self._write_edit(edit)
+        event = CanvasEvent(
+            team=edit.team,
+            type=f"edit.{edit.status.value}",
+            actor=actor,
+            subject_id=edit.id,
+            payload={"status": edit.status.value, "visibility": edit.visibility.value},
+        )
+        team_sees = edit.status in {EditStatus.shared, EditStatus.undone}
+        await self.emit(event, live_payload=event.payload if team_sees else None)
+        return edit
+
+    # --- notes ------------------------------------------------------------------------------------
+
+    @abstractmethod
+    async def _write_note(self, note: CardNote) -> None: ...
+
+    @abstractmethod
+    async def list_notes(self, team: str, limit: int = 50) -> list[CardNote]:
+        """Newest first."""
+
+    async def add_note(self, note: CardNote) -> CardNote:
+        await self._write_note(note)
+        payload = note.model_dump(mode="json")
+        await self.emit(
+            CanvasEvent(
+                team=note.team,
+                type="note.created",
+                actor=note.author,
+                subject_id=note.card_id,
+                payload={"note_id": note.id},
+            ),
+            live_payload=payload,
+        )
+        return note
+
+    # --- inbox (reviews) --------------------------------------------------------------------------
+
+    @abstractmethod
+    async def add_inbox(self, item: InboxItem) -> InboxItem: ...
+
+    @abstractmethod
+    async def set_inbox_status(self, item_id: str, status: str) -> None: ...
+
+    @abstractmethod
+    async def open_review(self, thread_id: str) -> InboxItem | None: ...
+
+    @abstractmethod
+    async def list_inbox(self, person: str) -> list[InboxItem]: ...
+
+    # --- history ----------------------------------------------------------------------------------
+
+    @abstractmethod
+    async def _append_event(self, event: CanvasEvent) -> None: ...
+
+    @abstractmethod
+    async def events(self, team: str, limit: int = 200) -> list[CanvasEvent]:
+        """Newest first."""
+
+    async def emit(self, event: CanvasEvent, live_payload: dict | None = None) -> None:
+        """Log the event (always) and push it to live canvases (when the team may see it)."""
+        await self._append_event(event)
+        if live_payload is not None:
+            payload = {"team": event.team} | live_payload
+            await self.broadcast(LiveEvent(type=event.type, payload=payload, at=event.at))
 
     async def broadcast(self, event: LiveEvent) -> None:
         dead = []
-        for ws in self.listeners:
+        for ws in list(self.listeners):
             try:
                 await ws.send_json(event.model_dump(mode="json"))
             except Exception:  # noqa: BLE001 - a closed socket must not break the others
@@ -63,9 +218,141 @@ class MemoryStore:
         for ws in dead:
             self.listeners.discard(ws)
 
+    async def open(self) -> None:  # noqa: B027 - optional hook
+        """Connect. Nothing to do in memory."""
 
-_store = MemoryStore()
+    async def close(self) -> None:  # noqa: B027 - optional hook
+        """Disconnect. Nothing to do in memory."""
 
 
-def get_store() -> MemoryStore:
+class MemoryStore(Store):
+    def __init__(self, resolver: QueryResolver | None = None) -> None:
+        super().__init__(resolver)
+        self.cards: dict[str, Card] = {}
+        self.versions: dict[str, list[CardVersion]] = {}
+        self.on_call: dict[str, list[OnCallSlot]] = {}
+        self.team_names: dict[str, str] = {}
+        self.edits: dict[str, CanvasEdit] = {}
+        self.notes: list[CardNote] = []
+        self.inbox: dict[str, InboxItem] = {}
+        self.event_log: list[CanvasEvent] = []
+        self._lock = asyncio.Lock()
+
+    async def list_cards(
+        self,
+        team: str | None = None,
+        *,
+        include_expired: bool = False,
+        include_hidden: bool = False,
+    ) -> list[Card]:
+        now = datetime.now(UTC)
+        return sort_cards(
+            [
+                c
+                for c in self.cards.values()
+                if (team is None or c.team == team)
+                and (include_expired or not c.is_expired(now))
+                and (include_hidden or not c.hidden)
+            ]
+        )
+
+    async def get_card(self, card_id: str) -> Card | None:
+        return self.cards.get(card_id)
+
+    async def _write_card(self, card: Card, version: CardVersion) -> Card:
+        async with self._lock:
+            history = self.versions.setdefault(card.id, [])
+            number = (history[-1].version if history else 0) + 1
+            card = card.model_copy(update={"version": number})
+            history.append(version.model_copy(update={"version": number, "card": card}))
+            self.cards[card.id] = card
+        return card
+
+    async def card_versions(self, card_id: str) -> list[CardVersion]:
+        return list(self.versions.get(card_id, []))
+
+    async def team_name(self, team: str) -> str:
+        return self.team_names.get(team, team)
+
+    async def set_team_name(self, team: str, name: str) -> None:
+        self.team_names[team] = name
+
+    async def get_on_call(self, team: str) -> list[OnCallSlot]:
+        return list(self.on_call.get(team, []))
+
+    async def _write_on_call(self, team: str, slots: list[OnCallSlot]) -> None:
+        self.on_call[team] = slots
+
+    async def _write_edit(self, edit: CanvasEdit) -> None:
+        self.edits[edit.id] = edit
+
+    async def get_edit(self, edit_id: str) -> CanvasEdit | None:
+        return self.edits.get(edit_id)
+
+    async def list_edits(
+        self, team: str, *, author: str | None = None, statuses: set[EditStatus] | None = None
+    ) -> list[CanvasEdit]:
+        found = [
+            e
+            for e in self.edits.values()
+            if e.team == team
+            and (author is None or e.author == author)
+            and (statuses is None or e.status in statuses)
+        ]
+        return sorted(found, key=lambda e: e.created_at)
+
+    async def _write_note(self, note: CardNote) -> None:
+        self.notes.append(note)
+
+    async def list_notes(self, team: str, limit: int = 50) -> list[CardNote]:
+        return [n for n in reversed(self.notes) if n.team == team][:limit]
+
+    async def add_inbox(self, item: InboxItem) -> InboxItem:
+        self.inbox[item.id] = item
+        return item
+
+    async def set_inbox_status(self, item_id: str, status: str) -> None:
+        item = self.inbox[item_id]
+        self.inbox[item_id] = item.model_copy(update={"status": status})
+
+    async def open_review(self, thread_id: str) -> InboxItem | None:
+        return next(
+            (
+                i
+                for i in self.inbox.values()
+                if i.thread_id == thread_id and i.kind == "review" and i.status == "open"
+            ),
+            None,
+        )
+
+    async def list_inbox(self, person: str) -> list[InboxItem]:
+        items = [i for i in self.inbox.values() if i.person == person]
+        return sorted(items, key=lambda i: i.created_at, reverse=True)
+
+    async def _append_event(self, event: CanvasEvent) -> None:
+        self.event_log.append(event.model_copy(update={"id": len(self.event_log) + 1}))
+
+    async def events(self, team: str, limit: int = 200) -> list[CanvasEvent]:
+        return [e for e in reversed(self.event_log) if e.team == team][:limit]
+
+    def clear(self) -> None:
+        self.cards.clear()
+        self.versions.clear()
+        self.on_call.clear()
+        self.team_names.clear()
+        self.edits.clear()
+        self.notes.clear()
+        self.inbox.clear()
+        self.event_log.clear()
+
+
+_store: Store = MemoryStore()
+
+
+def get_store() -> Store:
     return _store
+
+
+def set_store(store: Store) -> None:
+    global _store
+    _store = store

@@ -7,7 +7,10 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
+from teamhub_shared.edits import MAX_REQUEST, EditOp, ReviewAction, Selection
 from teamhub_shared.parts import CardAction, Part, compose_parts, looks_like_pan
+
+__all__ = ["EditOp", "ReviewAction", "Selection"]
 
 
 def _now() -> datetime:
@@ -24,6 +27,7 @@ class AgentName(StrEnum):
     ops_watch = "ops_watch"
     knowledge = "knowledge"
     briefing = "briefing"
+    assistant = "assistant"  # the canvas assistant answering a person's request
 
 
 class CardKind(StrEnum):
@@ -107,6 +111,11 @@ class Card(BaseModel):
     body: dict[str, Any] = Field(default_factory=dict)
     sources: list[Source] = Field(default_factory=list)
     pinned: bool = False
+    hidden: bool = Field(default=False, description="Hidden from the canvas by a shared edit")
+    version: int = Field(default=1, ge=1, description="Server-set: bumps on every change")
+    private_edit_id: str | None = Field(
+        default=None, description="Server-set: the viewer's own unshared edit shown on this card"
+    )
     created_at: datetime = Field(default_factory=_now)
 
     @model_validator(mode="before")
@@ -177,6 +186,105 @@ class LiveEvent(BaseModel):
     at: datetime = Field(default_factory=_now)
 
 
+class Visibility(StrEnum):
+    private = "private"  # only the author sees it
+    team = "team"  # everyone on the team canvas sees it
+
+
+class EditStatus(StrEnum):
+    preview = "preview"  # shown to the author only, not kept yet
+    kept = "kept"  # the author's own view ("only you see this")
+    shared = "shared"  # applied to the team canvas
+    discarded = "discarded"  # thrown away before sharing
+    undone = "undone"  # shared, then reverted
+    review_requested = "review_requested"  # asked for a real-world action; sits with an approver
+    empty = "empty"  # the assistant found nothing it was allowed to change
+
+
+class AskRequest(BaseModel):
+    """A person's words, plus what they clicked (nothing = the whole canvas)."""
+
+    request: str = Field(min_length=1, max_length=MAX_REQUEST)
+    selection: Selection | None = None
+
+
+class CanvasEdit(BaseModel):
+    """One request to the canvas assistant and what came of it. Versioned with author and words."""
+
+    id: str = Field(default_factory=lambda: _id("edit"))
+    team: str
+    author: str
+    request: str = Field(max_length=MAX_REQUEST)
+    selection: Selection | None = None
+    summary: str = Field(default="", max_length=280, description="What the assistant changed")
+    ops: list[EditOp] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list, description="Changes dropped, and why")
+    preview: list[Card] = Field(
+        default_factory=list, description="The changed cards as they would look"
+    )
+    status: EditStatus = EditStatus.preview
+    visibility: Visibility = Visibility.private
+    model: str = Field(default="rules", description="Which assistant model answered")
+    review_thread_id: str | None = Field(
+        default=None, description="Set when the request became a review for an approver"
+    )
+    approver: str | None = None
+    base_versions: dict[str, int] = Field(
+        default_factory=dict, description="Card versions the edit was made against"
+    )
+    applied_versions: dict[str, int] = Field(
+        default_factory=dict, description="Card versions created when shared"
+    )
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
+
+
+class CardVersion(BaseModel):
+    """Append-only history: every change to a card is a new row, never an update in place."""
+
+    card_id: str
+    version: int
+    card: Card
+    author: str = Field(description="Agent name or hub user who made this version")
+    change: str = Field(description="e.g. agent.upsert, edit.share, edit.undo, pin, unpin")
+    request: str | None = Field(default=None, description="The person's words, for edits")
+    edit_id: str | None = None
+    at: datetime = Field(default_factory=_now)
+
+
+class CardNote(BaseModel):
+    """A note on a card. Notes go straight to the team canvas."""
+
+    id: str = Field(default_factory=lambda: _id("note"))
+    team: str
+    card_id: str
+    author: str
+    text: str = Field(min_length=1, max_length=500)
+    created_at: datetime = Field(default_factory=_now)
+
+    @model_validator(mode="after")
+    def _no_cardholder_data(self) -> "CardNote":
+        if looks_like_pan(self.text):
+            raise ValueError("note looks like it holds cardholder data")
+        return self
+
+
+class NewNote(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class CanvasEvent(BaseModel):
+    """Append-only log of what happened on a team's canvas, for history and time travel."""
+
+    id: int | None = None
+    team: str
+    type: str = Field(description="Same names as LiveEvent types")
+    actor: str
+    subject_id: str | None = Field(default=None, description="Card, edit or note ID")
+    payload: dict[str, Any] = Field(default_factory=dict)
+    at: datetime = Field(default_factory=_now)
+
+
 class OnCallSlot(BaseModel):
     role: str = Field(description="e.g. primary, secondary, incident commander")
     person: str
@@ -207,4 +315,9 @@ class CanvasSnapshot(BaseModel):
     on_call: list[OnCallSlot]
     areas: list[AreaInfo]
     cards: list[Card] = Field(description="Unexpired cards, data refs resolved, most urgent first")
+    viewer: str | None = Field(default=None, description="Whose private edits are overlaid")
+    my_edits: list[CanvasEdit] = Field(
+        default_factory=list, description="The viewer's kept, unshared edits"
+    )
+    notes: list[CardNote] = Field(default_factory=list, description="Recent team notes")
     generated_at: datetime = Field(default_factory=_now)

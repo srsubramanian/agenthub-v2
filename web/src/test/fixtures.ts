@@ -24,6 +24,8 @@ export const card = (over: Partial<Card>): Card => ({
   why: "Because",
   urgency: 50,
   pinned: false,
+  hidden: false,
+  version: 1,
   parts: [],
   ...over,
 });

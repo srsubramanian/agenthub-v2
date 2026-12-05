@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
-import type { Card, CardAction } from "../api/types";
+import { useEffect, useRef, useState } from "react";
+import type { Card, CardAction, CardNote } from "../api/types";
+import { relative } from "../canvas/time";
 import type { AreaGroup } from "../canvas/rank";
 import { CardView, cardActions } from "./CardView";
 
@@ -24,6 +25,8 @@ export function DetailPanel({
   onOpen,
   onAction,
   acknowledged,
+  notes = [],
+  onAddNote,
 }: {
   content: PanelContent;
   now: number;
@@ -31,6 +34,8 @@ export function DetailPanel({
   onOpen: (card: Card) => void;
   onAction: (action: CardAction, card: Card) => void;
   acknowledged: ReadonlySet<string>;
+  notes?: CardNote[];
+  onAddNote?: (card: Card, text: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -56,9 +61,8 @@ export function DetailPanel({
           <CardView card={content.card} size="detail" now={now} />
           <div className="th-actions" role="group" aria-label="Actions">
             {cardActions(content.card).map((a) => {
-              const done =
-                (a === "pin" && content.card.pinned) ||
-                (a === "acknowledge" && acknowledged.has(content.card.id ?? ""));
+              const done = a === "acknowledge" && acknowledged.has(content.card.id ?? "");
+              const label = a === "pin" && content.card.pinned ? "Unpin" : ACTION_LABELS[a];
               return (
                 <button
                   key={a}
@@ -68,11 +72,17 @@ export function DetailPanel({
                   title={WIRED.has(a) ? undefined : "Coming in a later step"}
                   onClick={() => onAction(a, content.card)}
                 >
-                  {ACTION_LABELS[a]}
+                  {label}
                 </button>
               );
             })}
           </div>
+          <Notes
+            card={content.card}
+            now={now}
+            notes={notes.filter((n) => n.card_id === content.card.id)}
+            onAdd={onAddNote}
+          />
         </>
       ) : (
         <div className="th-panel__list">
@@ -82,5 +92,60 @@ export function DetailPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+/** Team notes on a card. Notes go straight to the team canvas (no private stage). */
+function Notes({
+  card,
+  now,
+  notes,
+  onAdd,
+}: {
+  card: Card;
+  now: number;
+  notes: CardNote[];
+  onAdd?: (card: Card, text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <section className="th-notes" aria-label="Team notes">
+      <h3 className="th-notes__title">Team notes</h3>
+      {notes.length === 0 ? (
+        <p className="th-notes__none">No notes yet.</p>
+      ) : (
+        <ul className="th-notes__list">
+          {notes.map((n) => (
+            <li key={n.id}>
+              <span className="th-notes__who">@{n.author}</span> {n.text}{" "}
+              <span className="th-notes__when">{relative(n.created_at ?? "", now)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {onAdd && (
+        <form
+          className="th-notes__form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!text.trim()) return;
+            onAdd(card, text.trim());
+            setText("");
+          }}
+        >
+          <input
+            className="th-notes__input"
+            aria-label="Add a note for the team"
+            placeholder="Add a note for the team"
+            value={text}
+            maxLength={500}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button type="submit" className="th-action" disabled={!text.trim()}>
+            Post
+          </button>
+        </form>
+      )}
+    </section>
   );
 }

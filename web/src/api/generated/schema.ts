@@ -76,8 +76,68 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pin Card */
+        /**
+         * Pin Card
+         * @description Pins go straight to the team canvas.
+         */
         post: operations["pin_card_v1_cards__card_id__pin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/unpin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpin Card */
+        post: operations["unpin_card_v1_cards__card_id__unpin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Card Versions
+         * @description Every version of a card, oldest first, with who changed it and why.
+         */
+        get: operations["card_versions_v1_cards__card_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Note
+         * @description Notes go straight to the team canvas.
+         */
+        post: operations["add_note_v1_cards__card_id__notes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -93,9 +153,52 @@ export interface paths {
         };
         /**
          * Get Canvas
-         * @description The single-screen canvas: briefing strip, on-call, the ten areas and their cards.
+         * @description The single-screen canvas: briefing strip, on-call, the ten areas and their cards, with the
+         *     caller's own unshared edits on top (tagged with ``private_edit_id``).
          */
         get: operations["get_canvas_v1_teams__team__canvas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description Ask the canvas assistant for a change, in words. With a ``selection`` the change may only
+         *     touch the selected card or part. Returns a private preview; nothing changes for the team until
+         *     the author shares it. Real-world actions come back as a review for a named approver.
+         */
+        post: operations["ask_v1_teams__team__ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description What happened on the canvas, newest first (append-only log; feeds history views).
+         */
+        get: operations["events_v1_teams__team__events_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -117,6 +220,123 @@ export interface paths {
          * @description Internal: the Briefing agent posts who is on call. Production workers write to Aurora.
          */
         put: operations["set_on_call_v1_teams__team__on_call_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/edits/{edit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Edit */
+        get: operations["get_edit_v1_edits__edit_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/edits/{edit_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep
+         * @description Keep a preview as the author's own view ("only you see this").
+         */
+        post: operations["keep_v1_edits__edit_id__keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/edits/{edit_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Share
+         * @description Apply the author's edit to the team canvas, as new card versions.
+         */
+        post: operations["share_v1_edits__edit_id__share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/edits/{edit_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard
+         * @description Throw away a preview or a kept, unshared edit.
+         */
+        post: operations["discard_v1_edits__edit_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/edits/{edit_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo
+         * @description Undo: discards an unshared edit, or puts back the cards a shared edit changed.
+         */
+        post: operations["undo_v1_edits__edit_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inbox/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inbox
+         * @description A person's inbox: reviews waiting for them, newest first.
+         */
+        get: operations["inbox_v1_inbox__person__get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -175,9 +395,12 @@ export interface paths {
         put?: never;
         /**
          * Decide
-         * @description Record an approver's decision. The worker resumes the paused run with Command(resume=...).
+         * @description Record an approver's decision and resume the paused run.
          *
-         *     TODO: check the caller is the named approver for this review; enqueue the resume (EventBridge).
+         *     Reviews raised from the canvas assistant resume here, in the API's own LangGraph run. Agent
+         *     worker reviews are resumed by the worker (TODO: enqueue via EventBridge). Executing an approved
+         *     action belongs to a separate executor with its own permissions; it is not wired yet, so an
+         *     approval is recorded and nothing outside the hub changes.
          */
         post: operations["decide_v1_reviews__thread_id__decision_post"];
         delete?: never;
@@ -205,11 +428,28 @@ export interface components {
             /** Actions */
             actions: components["schemas"]["CardAction"][];
         };
+        /** AddPart */
+        AddPart: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_part";
+            /** Part */
+            part: components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["ActionBarPart"];
+            /**
+             * Index
+             * @description Default: at the end
+             */
+            index?: number | null;
+        };
         /**
          * AgentName
          * @enum {string}
          */
-        AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing";
+        AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing" | "assistant";
         /** ApprovedQuery */
         ApprovedQuery: {
             /** Name */
@@ -238,6 +478,15 @@ export interface components {
             id: components["schemas"]["Area"];
             /** Label */
             label: string;
+        };
+        /**
+         * AskRequest
+         * @description A person's words, plus what they clicked (nothing = the whole canvas).
+         */
+        AskRequest: {
+            /** Request */
+            request: string;
+            selection?: components["schemas"]["Selection"] | null;
         };
         /**
          * Briefing
@@ -274,6 +523,111 @@ export interface components {
             text: string;
         };
         /**
+         * CanvasEdit
+         * @description One request to the canvas assistant and what came of it. Versioned with author and words.
+         */
+        CanvasEdit: {
+            /** Id */
+            id?: string;
+            /** Team */
+            team: string;
+            /** Author */
+            author: string;
+            /** Request */
+            request: string;
+            selection?: components["schemas"]["Selection"] | null;
+            /**
+             * Summary
+             * @description What the assistant changed
+             * @default
+             */
+            summary: string;
+            /** Ops */
+            ops?: (components["schemas"]["SetTitle"] | components["schemas"]["SetUrgency"] | components["schemas"]["SetArea"] | components["schemas"]["ReplacePart"] | components["schemas"]["AddPart"] | components["schemas"]["RemovePart"] | components["schemas"]["HideCard"] | components["schemas"]["ShowCard"] | components["schemas"]["RequestAction"])[];
+            /**
+             * Issues
+             * @description Changes dropped, and why
+             */
+            issues?: string[];
+            /**
+             * Preview
+             * @description The changed cards as they would look
+             */
+            preview?: components["schemas"]["Card"][];
+            /** @default preview */
+            status: components["schemas"]["EditStatus"];
+            /** @default private */
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * Model
+             * @description Which assistant model answered
+             * @default rules
+             */
+            model: string;
+            /**
+             * Review Thread Id
+             * @description Set when the request became a review for an approver
+             */
+            review_thread_id?: string | null;
+            /** Approver */
+            approver?: string | null;
+            /**
+             * Base Versions
+             * @description Card versions the edit was made against
+             */
+            base_versions?: {
+                [key: string]: number;
+            };
+            /**
+             * Applied Versions
+             * @description Card versions created when shared
+             */
+            applied_versions?: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+        };
+        /**
+         * CanvasEvent
+         * @description Append-only log of what happened on a team's canvas, for history and time travel.
+         */
+        CanvasEvent: {
+            /** Id */
+            id?: number | null;
+            /** Team */
+            team: string;
+            /**
+             * Type
+             * @description Same names as LiveEvent types
+             */
+            type: string;
+            /** Actor */
+            actor: string;
+            /**
+             * Subject Id
+             * @description Card, edit or note ID
+             */
+            subject_id?: string | null;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+            /**
+             * At
+             * Format: date-time
+             */
+            at?: string;
+        };
+        /**
          * CanvasSnapshot
          * @description Everything the single-screen team canvas needs in one read.
          */
@@ -292,6 +646,21 @@ export interface components {
              * @description Unexpired cards, data refs resolved, most urgent first
              */
             cards: components["schemas"]["Card"][];
+            /**
+             * Viewer
+             * @description Whose private edits are overlaid
+             */
+            viewer?: string | null;
+            /**
+             * My Edits
+             * @description The viewer's kept, unshared edits
+             */
+            my_edits?: components["schemas"]["CanvasEdit"][];
+            /**
+             * Notes
+             * @description Recent team notes
+             */
+            notes?: components["schemas"]["CardNote"][];
             /**
              * Generated At
              * Format: date-time
@@ -369,6 +738,23 @@ export interface components {
              */
             pinned: boolean;
             /**
+             * Hidden
+             * @description Hidden from the canvas by a shared edit
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Version
+             * @description Server-set: bumps on every change
+             * @default 1
+             */
+            version: number;
+            /**
+             * Private Edit Id
+             * @description Server-set: the viewer's own unshared edit shown on this card
+             */
+            private_edit_id?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -385,6 +771,60 @@ export interface components {
          * @enum {string}
          */
         CardKind: "briefing" | "release_slipping" | "go_no_go" | "live_window" | "incident" | "info";
+        /**
+         * CardNote
+         * @description A note on a card. Notes go straight to the team canvas.
+         */
+        CardNote: {
+            /** Id */
+            id?: string;
+            /** Team */
+            team: string;
+            /** Card Id */
+            card_id: string;
+            /** Author */
+            author: string;
+            /** Text */
+            text: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /**
+         * CardVersion
+         * @description Append-only history: every change to a card is a new row, never an update in place.
+         */
+        CardVersion: {
+            /** Card Id */
+            card_id: string;
+            /** Version */
+            version: number;
+            card: components["schemas"]["Card"];
+            /**
+             * Author
+             * @description Agent name or hub user who made this version
+             */
+            author: string;
+            /**
+             * Change
+             * @description e.g. agent.upsert, edit.share, edit.undo, pin, unpin
+             */
+            change: string;
+            /**
+             * Request
+             * @description The person's words, for edits
+             */
+            request?: string | null;
+            /** Edit Id */
+            edit_id?: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at?: string;
+        };
         /**
          * CountdownPart
          * @description Time to (or since) a moment, e.g. a release window opening.
@@ -447,10 +887,64 @@ export interface components {
             /** After */
             after?: string | null;
         };
+        /**
+         * EditStatus
+         * @enum {string}
+         */
+        EditStatus: "preview" | "kept" | "shared" | "discarded" | "undone" | "review_requested" | "empty";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HideCard */
+        HideCard: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "hide_card";
+        };
+        /** InboxItem */
+        InboxItem: {
+            /** Id */
+            id?: string;
+            /** Person */
+            person: string;
+            agent: components["schemas"]["AgentName"];
+            /** Thread Id */
+            thread_id: string;
+            kind: components["schemas"]["InboxKind"];
+            /** Title */
+            title: string;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+            /** Approver */
+            approver?: string | null;
+            /**
+             * Status
+             * @default open
+             */
+            status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /**
+         * InboxKind
+         * @enum {string}
+         */
+        InboxKind: "notify" | "question" | "review";
+        /** NewNote */
+        NewNote: {
+            /** Text */
+            text: string;
         };
         /** OnCallSlot */
         OnCallSlot: {
@@ -524,6 +1018,54 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** RemovePart */
+        RemovePart: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "remove_part";
+            /** Index */
+            index: number;
+        };
+        /** ReplacePart */
+        ReplacePart: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "replace_part";
+            /** Index */
+            index: number;
+            /** Part */
+            part: components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["ActionBarPart"];
+        };
+        /**
+         * RequestAction
+         * @description Ask a named approver to take a real-world action. Never executed by the hub directly.
+         */
+        RequestAction: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "request_action";
+            action: components["schemas"]["ReviewAction"];
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * ReviewAction
+         * @description Real-world actions a person may ask for. Each becomes a Review; none runs directly.
+         * @enum {string}
+         */
+        ReviewAction: "hold_release" | "rollback" | "page_on_call" | "post_status_update";
         /**
          * ReviewDecision
          * @description What the approver sends back; resumes the paused run.
@@ -539,6 +1081,65 @@ export interface components {
             } | null;
             /** Comment */
             comment?: string | null;
+        };
+        /**
+         * Selection
+         * @description What the person clicked before asking. No selection means the whole canvas.
+         */
+        Selection: {
+            /** Card Id */
+            card_id?: string | null;
+            /** Part Index */
+            part_index?: number | null;
+        };
+        /** SetArea */
+        SetArea: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_area";
+            /**
+             * Area
+             * @description One of the ten area ids
+             */
+            area: string;
+        };
+        /** SetTitle */
+        SetTitle: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_title";
+            /** Title */
+            title: string;
+        };
+        /** SetUrgency */
+        SetUrgency: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_urgency";
+            /** Urgency */
+            urgency: number;
+        };
+        /** ShowCard */
+        ShowCard: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "show_card";
         };
         /**
          * Source
@@ -727,6 +1328,11 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * Visibility
+         * @enum {string}
+         */
+        Visibility: "private" | "team";
     };
     responses: never;
     parameters: never;
@@ -888,10 +1494,113 @@ export interface operations {
             };
         };
     };
-    get_canvas_v1_teams__team__canvas_get: {
+    unpin_card_v1_cards__card_id__unpin_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    card_versions_v1_cards__card_id__versions_get: {
         parameters: {
             query?: never;
             header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardVersion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_note_v1_cards__card_id__notes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewNote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardNote"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_canvas_v1_teams__team__canvas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
             path: {
                 team: string;
             };
@@ -906,6 +1615,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CanvasSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_v1_teams__team__ask_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    events_v1_teams__team__events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEvent"][];
                 };
             };
             /** @description Validation Error */
@@ -941,6 +1720,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnCallSlot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_edit_v1_edits__edit_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                edit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_v1_edits__edit_id__keep_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                edit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_v1_edits__edit_id__share_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                edit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_v1_edits__edit_id__discard_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                edit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_v1_edits__edit_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                edit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_v1_inbox__person__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"][];
                 };
             };
             /** @description Validation Error */

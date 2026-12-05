@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Team Hub API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/health": {
@@ -172,6 +172,7 @@
           "cards"
         ],
         "summary": "Pin Card",
+        "description": "Pins go straight to the team canvas.",
         "operationId": "pin_card_v1_cards__card_id__pin_post",
         "parameters": [
           {
@@ -218,13 +219,175 @@
         }
       }
     },
+    "/v1/cards/{card_id}/unpin": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Unpin Card",
+        "operationId": "unpin_card_v1_cards__card_id__unpin_post",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Card Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/{card_id}/versions": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Card Versions",
+        "description": "Every version of a card, oldest first, with who changed it and why.",
+        "operationId": "card_versions_v1_cards__card_id__versions_get",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Card Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CardVersion"
+                  },
+                  "title": "Response Card Versions V1 Cards  Card Id  Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/{card_id}/notes": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Add Note",
+        "description": "Notes go straight to the team canvas.",
+        "operationId": "add_note_v1_cards__card_id__notes_post",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Card Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardNote"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/teams/{team}/canvas": {
       "get": {
         "tags": [
           "teams"
         ],
         "summary": "Get Canvas",
-        "description": "The single-screen canvas: briefing strip, on-call, the ten areas and their cards.",
+        "description": "The single-screen canvas: briefing strip, on-call, the ten areas and their cards, with the\ncaller's own unshared edits on top (tagged with ``private_edit_id``).",
         "operationId": "get_canvas_v1_teams__team__canvas_get",
         "parameters": [
           {
@@ -235,6 +398,16 @@
               "type": "string",
               "title": "Team"
             }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
           }
         ],
         "responses": {
@@ -244,6 +417,126 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CanvasSnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/teams/{team}/ask": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Ask",
+        "description": "Ask the canvas assistant for a change, in words. With a ``selection`` the change may only\ntouch the selected card or part. Returns a private preview; nothing changes for the team until\nthe author shares it. Real-world actions come back as a review for a named approver.",
+        "operationId": "ask_v1_teams__team__ask_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/teams/{team}/events": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Events",
+        "description": "What happened on the canvas, newest first (append-only log; feeds history views).",
+        "operationId": "events_v1_teams__team__events_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CanvasEvent"
+                  },
+                  "title": "Response Events V1 Teams  Team  Events Get"
                 }
               }
             }
@@ -322,6 +615,317 @@
         }
       }
     },
+    "/v1/edits/{edit_id}": {
+      "get": {
+        "tags": [
+          "edits"
+        ],
+        "summary": "Get Edit",
+        "operationId": "get_edit_v1_edits__edit_id__get",
+        "parameters": [
+          {
+            "name": "edit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Edit Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/edits/{edit_id}/keep": {
+      "post": {
+        "tags": [
+          "edits"
+        ],
+        "summary": "Keep",
+        "description": "Keep a preview as the author's own view (\"only you see this\").",
+        "operationId": "keep_v1_edits__edit_id__keep_post",
+        "parameters": [
+          {
+            "name": "edit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Edit Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/edits/{edit_id}/share": {
+      "post": {
+        "tags": [
+          "edits"
+        ],
+        "summary": "Share",
+        "description": "Apply the author's edit to the team canvas, as new card versions.",
+        "operationId": "share_v1_edits__edit_id__share_post",
+        "parameters": [
+          {
+            "name": "edit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Edit Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/edits/{edit_id}/discard": {
+      "post": {
+        "tags": [
+          "edits"
+        ],
+        "summary": "Discard",
+        "description": "Throw away a preview or a kept, unshared edit.",
+        "operationId": "discard_v1_edits__edit_id__discard_post",
+        "parameters": [
+          {
+            "name": "edit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Edit Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/edits/{edit_id}/undo": {
+      "post": {
+        "tags": [
+          "edits"
+        ],
+        "summary": "Undo",
+        "description": "Undo: discards an unshared edit, or puts back the cards a shared edit changed.",
+        "operationId": "undo_v1_edits__edit_id__undo_post",
+        "parameters": [
+          {
+            "name": "edit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Edit Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inbox/{person}": {
+      "get": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "Inbox",
+        "description": "A person's inbox: reviews waiting for them, newest first.",
+        "operationId": "inbox_v1_inbox__person__get",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Person"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InboxItem"
+                  },
+                  "title": "Response Inbox V1 Inbox  Person  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/catalog/parts": {
       "get": {
         "tags": [
@@ -378,7 +982,7 @@
           "reviews"
         ],
         "summary": "Decide",
-        "description": "Record an approver's decision. The worker resumes the paused run with Command(resume=...).\n\nTODO: check the caller is the named approver for this review; enqueue the resume (EventBridge).",
+        "description": "Record an approver's decision and resume the paused run.\n\nReviews raised from the canvas assistant resume here, in the API's own LangGraph run. Agent\nworker reviews are resumed by the worker (TODO: enqueue via EventBridge). Executing an approved\naction belongs to a separate executor with its own permissions; it is not wired yet, so an\napproval is recorded and nothing outside the hub changes.",
         "operationId": "decide_v1_reviews__thread_id__decision_post",
         "parameters": [
           {
@@ -476,6 +1080,101 @@
         ],
         "title": "ActionBarPart"
       },
+      "AddPart": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "add_part",
+            "title": "Op",
+            "default": "add_part"
+          },
+          "part": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatPart"
+              },
+              {
+                "$ref": "#/components/schemas/SparklinePart"
+              },
+              {
+                "$ref": "#/components/schemas/TablePart"
+              },
+              {
+                "$ref": "#/components/schemas/TimelinePart"
+              },
+              {
+                "$ref": "#/components/schemas/StatusListPart"
+              },
+              {
+                "$ref": "#/components/schemas/PersonPart"
+              },
+              {
+                "$ref": "#/components/schemas/CalloutPart"
+              },
+              {
+                "$ref": "#/components/schemas/DiffPart"
+              },
+              {
+                "$ref": "#/components/schemas/ProgressPart"
+              },
+              {
+                "$ref": "#/components/schemas/CountdownPart"
+              },
+              {
+                "$ref": "#/components/schemas/TextPart"
+              },
+              {
+                "$ref": "#/components/schemas/ActionBarPart"
+              }
+            ],
+            "title": "Part",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "action_bar": "#/components/schemas/ActionBarPart",
+                "callout": "#/components/schemas/CalloutPart",
+                "countdown": "#/components/schemas/CountdownPart",
+                "diff": "#/components/schemas/DiffPart",
+                "person": "#/components/schemas/PersonPart",
+                "progress": "#/components/schemas/ProgressPart",
+                "sparkline": "#/components/schemas/SparklinePart",
+                "stat": "#/components/schemas/StatPart",
+                "status_list": "#/components/schemas/StatusListPart",
+                "table": "#/components/schemas/TablePart",
+                "text": "#/components/schemas/TextPart",
+                "timeline": "#/components/schemas/TimelinePart"
+              }
+            }
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index",
+            "description": "Default: at the end"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "part"
+        ],
+        "title": "AddPart"
+      },
       "AgentName": {
         "type": "string",
         "enum": [
@@ -483,7 +1182,8 @@
           "quality",
           "ops_watch",
           "knowledge",
-          "briefing"
+          "briefing",
+          "assistant"
         ],
         "title": "AgentName"
       },
@@ -552,6 +1252,32 @@
           "label"
         ],
         "title": "AreaInfo"
+      },
+      "AskRequest": {
+        "properties": {
+          "request": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Request"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Selection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "request"
+        ],
+        "title": "AskRequest",
+        "description": "A person's words, plus what they clicked (nothing = the whole canvas)."
       },
       "Briefing": {
         "properties": {
@@ -640,6 +1366,238 @@
         ],
         "title": "CalloutPart"
       },
+      "CanvasEdit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "request": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Request"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Selection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 280,
+            "title": "Summary",
+            "description": "What the assistant changed",
+            "default": ""
+          },
+          "ops": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SetTitle"
+                },
+                {
+                  "$ref": "#/components/schemas/SetUrgency"
+                },
+                {
+                  "$ref": "#/components/schemas/SetArea"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplacePart"
+                },
+                {
+                  "$ref": "#/components/schemas/AddPart"
+                },
+                {
+                  "$ref": "#/components/schemas/RemovePart"
+                },
+                {
+                  "$ref": "#/components/schemas/HideCard"
+                },
+                {
+                  "$ref": "#/components/schemas/ShowCard"
+                },
+                {
+                  "$ref": "#/components/schemas/RequestAction"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "add_part": "#/components/schemas/AddPart",
+                  "hide_card": "#/components/schemas/HideCard",
+                  "remove_part": "#/components/schemas/RemovePart",
+                  "replace_part": "#/components/schemas/ReplacePart",
+                  "request_action": "#/components/schemas/RequestAction",
+                  "set_area": "#/components/schemas/SetArea",
+                  "set_title": "#/components/schemas/SetTitle",
+                  "set_urgency": "#/components/schemas/SetUrgency",
+                  "show_card": "#/components/schemas/ShowCard"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Ops"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issues",
+            "description": "Changes dropped, and why"
+          },
+          "preview": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "type": "array",
+            "title": "Preview",
+            "description": "The changed cards as they would look"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EditStatus",
+            "default": "preview"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "default": "private"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Which assistant model answered",
+            "default": "rules"
+          },
+          "review_thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Thread Id",
+            "description": "Set when the request became a review for an approver"
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approver"
+          },
+          "base_versions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Base Versions",
+            "description": "Card versions the edit was made against"
+          },
+          "applied_versions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Applied Versions",
+            "description": "Card versions created when shared"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "author",
+          "request"
+        ],
+        "title": "CanvasEdit",
+        "description": "One request to the canvas assistant and what came of it. Versioned with author and words."
+      },
+      "CanvasEvent": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Same names as LiveEvent types"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id",
+            "description": "Card, edit or note ID"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "type",
+          "actor"
+        ],
+        "title": "CanvasEvent",
+        "description": "Append-only log of what happened on a team's canvas, for history and time travel."
+      },
       "CanvasSnapshot": {
         "properties": {
           "team": {
@@ -674,6 +1632,34 @@
             "type": "array",
             "title": "Cards",
             "description": "Unexpired cards, data refs resolved, most urgent first"
+          },
+          "viewer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewer",
+            "description": "Whose private edits are overlaid"
+          },
+          "my_edits": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasEdit"
+            },
+            "type": "array",
+            "title": "My Edits",
+            "description": "The viewer's kept, unshared edits"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/CardNote"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "Recent team notes"
           },
           "generated_at": {
             "type": "string",
@@ -871,6 +1857,31 @@
             "title": "Pinned",
             "default": false
           },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "description": "Hidden from the canvas by a shared edit",
+            "default": false
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "Server-set: bumps on every change",
+            "default": 1
+          },
+          "private_edit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Private Edit Id",
+            "description": "Server-set: the viewer's own unshared edit shown on this card"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -914,6 +1925,109 @@
           "info"
         ],
         "title": "CardKind"
+      },
+      "CardNote": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "card_id",
+          "author",
+          "text"
+        ],
+        "title": "CardNote",
+        "description": "A note on a card. Notes go straight to the team canvas."
+      },
+      "CardVersion": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "card": {
+            "$ref": "#/components/schemas/Card"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "Agent name or hub user who made this version"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change",
+            "description": "e.g. agent.upsert, edit.share, edit.undo, pin, unpin"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request",
+            "description": "The person's words, for edits"
+          },
+          "edit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "version",
+          "card",
+          "author",
+          "change"
+        ],
+        "title": "CardVersion",
+        "description": "Append-only history: every change to a card is a new row, never an update in place."
       },
       "CountdownPart": {
         "properties": {
@@ -1057,6 +2171,19 @@
         ],
         "title": "DiffRow"
       },
+      "EditStatus": {
+        "type": "string",
+        "enum": [
+          "preview",
+          "kept",
+          "shared",
+          "discarded",
+          "undone",
+          "review_requested",
+          "empty"
+        ],
+        "title": "EditStatus"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1069,6 +2196,113 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HideCard": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "hide_card",
+            "title": "Op",
+            "default": "hide_card"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id"
+        ],
+        "title": "HideCard"
+      },
+      "InboxItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "person": {
+            "type": "string",
+            "title": "Person"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InboxKind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approver"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "open"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person",
+          "agent",
+          "thread_id",
+          "kind",
+          "title"
+        ],
+        "title": "InboxItem"
+      },
+      "InboxKind": {
+        "type": "string",
+        "enum": [
+          "notify",
+          "question",
+          "review"
+        ],
+        "title": "InboxKind"
+      },
+      "NewNote": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "NewNote"
       },
       "OnCallSlot": {
         "properties": {
@@ -1238,6 +2472,168 @@
         "title": "QueryRef",
         "description": "Reference to an approved query. Validated against ``APPROVED_QUERIES``."
       },
+      "RemovePart": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "remove_part",
+            "title": "Op",
+            "default": "remove_part"
+          },
+          "index": {
+            "type": "integer",
+            "exclusiveMaximum": 8.0,
+            "minimum": 0.0,
+            "title": "Index"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "index"
+        ],
+        "title": "RemovePart"
+      },
+      "ReplacePart": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "replace_part",
+            "title": "Op",
+            "default": "replace_part"
+          },
+          "index": {
+            "type": "integer",
+            "exclusiveMaximum": 8.0,
+            "minimum": 0.0,
+            "title": "Index"
+          },
+          "part": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatPart"
+              },
+              {
+                "$ref": "#/components/schemas/SparklinePart"
+              },
+              {
+                "$ref": "#/components/schemas/TablePart"
+              },
+              {
+                "$ref": "#/components/schemas/TimelinePart"
+              },
+              {
+                "$ref": "#/components/schemas/StatusListPart"
+              },
+              {
+                "$ref": "#/components/schemas/PersonPart"
+              },
+              {
+                "$ref": "#/components/schemas/CalloutPart"
+              },
+              {
+                "$ref": "#/components/schemas/DiffPart"
+              },
+              {
+                "$ref": "#/components/schemas/ProgressPart"
+              },
+              {
+                "$ref": "#/components/schemas/CountdownPart"
+              },
+              {
+                "$ref": "#/components/schemas/TextPart"
+              },
+              {
+                "$ref": "#/components/schemas/ActionBarPart"
+              }
+            ],
+            "title": "Part",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "action_bar": "#/components/schemas/ActionBarPart",
+                "callout": "#/components/schemas/CalloutPart",
+                "countdown": "#/components/schemas/CountdownPart",
+                "diff": "#/components/schemas/DiffPart",
+                "person": "#/components/schemas/PersonPart",
+                "progress": "#/components/schemas/ProgressPart",
+                "sparkline": "#/components/schemas/SparklinePart",
+                "stat": "#/components/schemas/StatPart",
+                "status_list": "#/components/schemas/StatusListPart",
+                "table": "#/components/schemas/TablePart",
+                "text": "#/components/schemas/TextPart",
+                "timeline": "#/components/schemas/TimelinePart"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "index",
+          "part"
+        ],
+        "title": "ReplacePart"
+      },
+      "RequestAction": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "request_action",
+            "title": "Op",
+            "default": "request_action"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ReviewAction"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "action",
+          "reason"
+        ],
+        "title": "RequestAction",
+        "description": "Ask a named approver to take a real-world action. Never executed by the hub directly."
+      },
+      "ReviewAction": {
+        "type": "string",
+        "enum": [
+          "hold_release",
+          "rollback",
+          "page_on_call",
+          "post_status_update"
+        ],
+        "title": "ReviewAction",
+        "description": "Real-world actions a person may ask for. Each becomes a Review; none runs directly."
+      },
       "ReviewDecision": {
         "properties": {
           "decision": {
@@ -1280,6 +2676,147 @@
         ],
         "title": "ReviewDecision",
         "description": "What the approver sends back; resumes the paused run."
+      },
+      "Selection": {
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "part_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMaximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Index"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Selection",
+        "description": "What the person clicked before asking. No selection means the whole canvas."
+      },
+      "SetArea": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "set_area",
+            "title": "Op",
+            "default": "set_area"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area",
+            "description": "One of the ten area ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "area"
+        ],
+        "title": "SetArea"
+      },
+      "SetTitle": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "set_title",
+            "title": "Op",
+            "default": "set_title"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "title"
+        ],
+        "title": "SetTitle"
+      },
+      "SetUrgency": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "set_urgency",
+            "title": "Op",
+            "default": "set_urgency"
+          },
+          "urgency": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Urgency"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "urgency"
+        ],
+        "title": "SetUrgency"
+      },
+      "ShowCard": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Card Id"
+          },
+          "op": {
+            "type": "string",
+            "const": "show_card",
+            "title": "Op",
+            "default": "show_card"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id"
+        ],
+        "title": "ShowCard"
       },
       "Source": {
         "properties": {
@@ -1788,6 +3325,14 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Visibility": {
+        "type": "string",
+        "enum": [
+          "private",
+          "team"
+        ],
+        "title": "Visibility"
       }
     }
   }

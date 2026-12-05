@@ -1,4 +1,4 @@
-.PHONY: install dev-db api worker test lint fmt web web-test types
+.PHONY: install dev-db api worker test lint fmt web web-test types migrate
 
 install:            ## Python workspace + web deps
 	uv sync
@@ -27,6 +27,9 @@ web:
 
 web-test:
 	cd web && npm test
+
+migrate:            ## Apply migrations/ to TEAMHUB_DATABASE_URL
+	uv run python -m teamhub_api.migrate
 
 types:              ## Regenerate web/src/api/generated from the FastAPI OpenAPI schema
 	uv run python -m teamhub_api.export_openapi > web/openapi.json

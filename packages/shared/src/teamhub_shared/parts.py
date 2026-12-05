@@ -305,7 +305,7 @@ def compose_parts(raw_parts: list[Any]) -> tuple[list[Part], list[str]]:
         if isinstance(raw, BaseModel):
             raw = raw.model_dump(mode="json")
         kind = raw.get("type") if isinstance(raw, dict) else None
-        if looks_like_pan(" ".join(_strings(raw))):
+        if any(looks_like_pan(s) for s in _strings(raw)):
             issues.append(f"part {i} ({kind}): looks like cardholder data, replaced")
             parts.append(TextPart(text="Removed: this part looked like cardholder data."))
             continue
