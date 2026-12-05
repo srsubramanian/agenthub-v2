@@ -6,8 +6,9 @@ refused. Results are data, never instructions: each one is validated against its
 (unknown fields are dropped), capped, scanned for cardholder data and credentials, and returned with
 ready-made ``Source`` citations. Every call is audited. Design: ``docs/specialist-agents.md``.
 
-Tools come from connectors today (``connectors.base``). MCP servers will plug in as a second kind
-of backend behind the same catalog, so graphs never import an MCP or vendor SDK.
+Tools come from two kinds of backend behind the same catalog: connectors (``connectors.base``) and
+MCP servers (``mcp_source``; a catalog entry with an ``mcp`` binding). Graphs never import an MCP or
+vendor SDK, and a server's tool that no catalog entry maps cannot be reached at all.
 """
 
 import hashlib
@@ -16,12 +17,18 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from teamhub_shared import audit
-from teamhub_shared.connectors.base import Alert, ChangeTicket, OnCallShift, PipelineRun
+from teamhub_shared.connectors.base import (
+    Alert,
+    ChangeTicket,
+    OnCallShift,
+    PipelineRun,
+    PullRequest,
+)
 from teamhub_shared.models import HUB_ONLY_EVENTS, EventType, HubEvent, Source
 from teamhub_shared.parts import looks_like_pan
 
@@ -40,6 +47,10 @@ class ToolRefused(Exception):
 
 class ToolFailed(Exception):
     """The system behind the tool did not answer. The caller must treat the fact as unknown."""
+
+
+class ToolChanged(Exception):
+    """A server's tool no longer matches what a person reviewed and pinned. Raised by a backend."""
 
 
 class _Args(BaseModel):
@@ -67,6 +78,26 @@ class HubEventsArgs(_Args):
         return types
 
 
+class PullRequestsArgs(_Args):
+    state: Literal["open", "merged"] = "merged"
+    hours: int = Field(default=24, ge=1, le=168)
+
+
+class PullRequestArgs(_Args):
+    id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9._#-]+$")
+
+
+@dataclass(frozen=True)
+class McpBinding:
+    """Which MCP server tool serves a catalog entry, pinned to the meaning a person reviewed."""
+
+    server: str  # the server's name in the worker's config, e.g. "scm"; never a URL
+    tool: str  # the server's own name for the tool
+    pin: str  # mcp_source.tool_pin of its name, description and input schema
+    arguments: Callable[[str, Any], dict[str, Any]]  # (team, hub args) -> the server's arguments
+    items: Callable[[Any], list[Any]] = lambda result: list(result or [])  # result -> raw items
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str  # hub name: <system kind>.<verb>
@@ -75,6 +106,11 @@ class ToolSpec:
     item: type[BaseModel]  # the shape of each returned item; unknown fields are dropped
     ref: Callable[[Any], str]  # the item's ID in its system, for the citation
     read_only: bool = True
+    mcp: McpBinding | None = None  # set when an MCP server serves it, not a connector
+
+
+def _one(result: Any) -> list[Any]:
+    return [result] if result else []
 
 
 CATALOG: dict[str, ToolSpec] = {
@@ -86,6 +122,35 @@ CATALOG: dict[str, ToolSpec] = {
         ToolSpec("oncall.current", "oncall", NoArgs, OnCallShift, lambda s: s.handle or s.person),
         # The hub's own record of what happened (the events that woke agents), not a vendor system.
         ToolSpec("hub.recent_events", "hub", HubEventsArgs, HubEvent, lambda e: e.key),
+        # Source control, served by an MCP server. Only these two read tools are mapped; the
+        # server's write tools (merge, comment, decline) have no entry, so no agent can name them.
+        ToolSpec(
+            "scm.list_pull_requests",
+            "scm",
+            PullRequestsArgs,
+            PullRequest,
+            lambda p: p.id,
+            mcp=McpBinding(
+                server="scm",
+                tool="list_pull_requests",
+                pin="eba55054d8e2a9c055b874dc53cf75f5a92230ace3520aef353ac587e2ceab04",
+                arguments=lambda team, a: {"team": team, "state": a.state, "hours": a.hours},
+            ),
+        ),
+        ToolSpec(
+            "scm.get_pull_request",
+            "scm",
+            PullRequestArgs,
+            PullRequest,
+            lambda p: p.id,
+            mcp=McpBinding(
+                server="scm",
+                tool="get_pull_request",
+                pin="efafe24691f389a2e92b8c0a8bba0303fec984c601475aaab1be629d790ddcf5",
+                arguments=lambda team, a: {"team": team, "id": a.id},
+                items=_one,
+            ),
+        ),
     )
 }
 
@@ -217,6 +282,10 @@ class AgentTools:
             raw = list(self._backends[tool](self.team, parsed))[:MAX_ITEMS]
             hits: list[str] = []
             items = [spec.item.model_validate(_scrub(_dump(r), "", hits)) for r in raw]
+        except ToolChanged as exc:
+            # Nothing was read. The fact is unknown until a person reviews the tool and re-pins.
+            audit.record(GATEWAY, "tool.refused", thread_id, detail | {"why": f"changed: {exc}"})
+            raise ToolFailed(f"{tool} is refused until it is reviewed again: {exc}") from exc
         except Exception as exc:
             audit.record(GATEWAY, "tool.failed", thread_id, detail | {"error": repr(exc)[:300]})
             raise ToolFailed(f"{tool} did not answer") from exc

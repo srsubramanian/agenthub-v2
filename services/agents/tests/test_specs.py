@@ -6,6 +6,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from teamhub_agents import worker
+from teamhub_agents.context import context_for
 from teamhub_agents.dispatch import Dispatcher
 from teamhub_agents.graphs.release import ReleaseState
 from teamhub_agents.ledger import MemoryWakeLedger
@@ -22,8 +23,11 @@ from teamhub_agents.spec import (
 from teamhub_agents.specs import BY_NAME, SPECS
 from teamhub_agents.triggers import SCHEDULES
 from teamhub_shared import audit, sample_events
+from teamhub_shared.connectors.demo_mcp import demo_mcp_connections
 from teamhub_shared.connectors.fake import demo_systems
+from teamhub_shared.mcp_source import McpServers
 from teamhub_shared.models import AgentName, Area, Card, CardKind, EventType, ReviewRequest, Source
+from teamhub_shared.tools import CATALOG, ToolRefused
 
 RELEASE = BY_NAME[AgentName.release]
 
@@ -195,19 +199,37 @@ def test_worker_records_what_each_agent_may_do_and_refuses_a_broken_contract(sin
 
 
 def test_a_spec_may_not_list_a_tool_that_writes():
-    from teamhub_shared.tools import CATALOG
-
     writing = CATALOG | {"ci.recent_runs": replace(CATALOG["ci.recent_runs"], read_only=False)}
     assert "release: tool 'ci.recent_runs' is not read-only" in check_specs(SPECS, writing)
 
 
 def test_an_agent_reads_only_what_its_spec_lists(sink):
     """Take a tool off Release's allowlist: its graph can no longer read that system."""
-    from teamhub_agents.context import context_for
-    from teamhub_shared.tools import ToolRefused
-
     narrowed = replace(RELEASE, tools=("change.upcoming",))
     graph = RELEASE.build(context_for(narrowed, demo_systems())).compile()
     with pytest.raises(ToolRefused, match=r"ci\.recent_runs"):
         graph.invoke({"team": "payments-core", "thread_id": "CHG-1042"})
     assert "tool.refused" in [e.action for e in sink.entries]
+
+
+def test_an_mcp_tool_in_the_catalog_needs_a_pin_and_must_be_read_only():
+    spec = CATALOG["scm.get_pull_request"]
+    unpinned = replace(spec, mcp=replace(spec.mcp, pin=""))
+    assert check_specs(SPECS, catalog=CATALOG | {spec.name: unpinned}) == [
+        "catalog: scm.get_pull_request maps an MCP tool without a pin"
+    ]
+    writes = replace(spec, read_only=False)
+    assert check_specs(SPECS, catalog=CATALOG | {spec.name: writes}) == [
+        "catalog: scm.get_pull_request maps an MCP tool that is not read-only"
+    ]
+
+
+def test_an_agent_reads_an_mcp_tool_only_when_its_spec_lists_it():
+    servers = McpServers(demo_mcp_connections())
+    release = BY_NAME[AgentName.release]
+    with pytest.raises(ToolRefused):
+        context_for(release, demo_systems(), mcp=servers).tools.call("scm.list_pull_requests")
+    listed = replace(release, tools=(*release.tools, "scm.list_pull_requests"))
+    assert check_specs([listed if s.name == listed.name else s for s in SPECS]) == []
+    result = context_for(listed, demo_systems(), mcp=servers).tools.call("scm.list_pull_requests")
+    assert [p.id for p in result.items] == ["PR-412", "PR-415"]

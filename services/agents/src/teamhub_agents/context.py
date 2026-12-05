@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from teamhub_shared.llm import ClaudeJSON
+from teamhub_shared.mcp_source import McpServers, mcp_backends
 from teamhub_shared.models import AgentName
 from teamhub_shared.tools import (
     AgentTools,
@@ -40,7 +41,9 @@ class Runtime:
         systems_for: Callable[[str], Any],
         llm: ClaudeJSON | None = None,
         history: EventHistory | None = None,
+        mcp: McpServers | None = None,
     ) -> None:
+        self.mcp = mcp
         self.specs = specs
         self.systems_for = systems_for
         self.llm = llm
@@ -51,6 +54,8 @@ class Runtime:
     def tools(self, spec: AgentSpec, team: str) -> AgentTools:
         if team not in self._gateways:
             backends = connector_backends(self.systems_for(team)) | history_backends(self.history)
+            if self.mcp is not None:
+                backends |= mcp_backends(self.mcp)
             self._gateways[team] = ToolGateway(backends)
         return self._gateways[team].for_agent(spec.name.value, team, spec.tools)
 
@@ -64,9 +69,10 @@ def context_for(
     team: str = "payments-core",
     llm: ClaudeJSON | None = None,
     history: EventHistory | None = None,
+    mcp: McpServers | None = None,
 ) -> AgentContext:
     """One agent's context with its tools served by ``systems``. For tests and one-off runs."""
     from teamhub_agents.specs import BY_NAME  # noqa: PLC0415 - specs import the graphs
 
     specs = {**BY_NAME, spec.name: spec}
-    return Runtime(specs, lambda _team: systems, llm, history).context(spec, team)
+    return Runtime(specs, lambda _team: systems, llm, history, mcp).context(spec, team)

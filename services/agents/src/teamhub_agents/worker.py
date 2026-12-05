@@ -24,9 +24,11 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from teamhub_shared import audit
 from teamhub_shared.config import get_settings
+from teamhub_shared.connectors.demo_mcp import demo_mcp_connections
 from teamhub_shared.connectors.fake import demo_systems
 from teamhub_shared.events import EVENT_SOURCE, from_eventbridge
 from teamhub_shared.llm import make_llm
+from teamhub_shared.mcp_source import McpServers
 from teamhub_shared.models import AgentName, AgentReview, HubEvent, ReviewRequest
 from teamhub_shared.tools import ApiEventHistory
 
@@ -108,6 +110,12 @@ def systems_for(team: str):
     return demo_systems(team)  # TODO: real connectors once systems of record are confirmed
 
 
+def mcp_servers() -> McpServers:
+    # TODO: real servers (read-scoped service account from the environment) once systems of
+    # record are confirmed. Until then the demo source-control server runs inside the worker.
+    return McpServers(demo_mcp_connections())
+
+
 def read_event(path: str) -> HubEvent:
     raw = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text())
     return (
@@ -134,7 +142,7 @@ def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     config = checkpoint_config(team, agent, thread_id)
     with persistence() as checkpointer:
         load_specs()
-        ctx = context_for(BY_NAME[agent], systems, team, llm)
+        ctx = context_for(BY_NAME[agent], systems, team, llm, mcp=mcp_servers())
         graph = REGISTRY[agent](ctx).compile(checkpointer=checkpointer)
         return graph.invoke({"team": team, "thread_id": thread_id}, config)
 
@@ -164,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
                 outbox=outbox,
                 llm=make_llm(settings),  # None = the rules write the cards' words
                 history=ApiEventHistory(args.post_to) if args.post_to else None,
+                mcp=mcp_servers(),
             )
             if args.event:
                 results = dispatcher.handle(read_event(args.event))

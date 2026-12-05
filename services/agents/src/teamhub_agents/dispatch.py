@@ -20,6 +20,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 from teamhub_shared import audit
 from teamhub_shared.llm import ClaudeJSON
+from teamhub_shared.mcp_source import McpServers
 from teamhub_shared.models import (
     HUB_ONLY_EVENTS,
     HUB_SOURCE,
@@ -73,9 +74,10 @@ class Dispatcher:
         llm: ClaudeJSON | None = None,
         specs: dict[AgentName, AgentSpec] | None = None,
         history: EventHistory | None = None,
+        mcp: McpServers | None = None,
     ) -> None:
         self.specs = BY_NAME if specs is None else specs
-        self.runtime = Runtime(self.specs, systems_for, llm, history)
+        self.runtime = Runtime(self.specs, systems_for, llm, history, mcp)
         self.llm = llm
         self.systems_for = systems_for
         self.checkpointer = checkpointer

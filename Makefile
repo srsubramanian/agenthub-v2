@@ -1,4 +1,4 @@
-.PHONY: install dev-db api worker listen event event-story incident-story test lint fmt web web-test types migrate \
+.PHONY: install dev-db api worker listen event event-story incident-story mcp-pins test lint fmt web web-test types migrate \
 	runner runner-skills runner-ask runner-ask-v1
 
 install:            ## Python workspace + web deps
@@ -26,6 +26,9 @@ event-story:        ## Fire a short release day, one event every few seconds
 
 incident-story:     ## Fire a deploy, an alert on the same service, then its resolve
 	uv run python -m teamhub_shared.sample_events incident-story
+
+mcp-pins:           ## What each MCP server offers now against the pins in the tool catalog
+	uv run python -m teamhub_shared.mcp_source
 
 test:
 	uv run pytest
