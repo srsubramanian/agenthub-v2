@@ -34,12 +34,12 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 - The pilot teams
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
 - Brain owners, change-risk scoring, Snowflake skills
-- The hub runner's language: Go or packaged Python
+- How the hub runner is packaged and which MDM ships it
 - How long S3 keeps validation artifacts (30 days is a placeholder)
 
 Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as the agent
 runtime; the hub inside the existing portal shell; approvers per review type (release manager,
-on-call lead of the affected team, incident lead). The code still routes every review to the card
+on-call lead of the affected team, incident lead); the hub runner in packaged Python. The code still routes every review to the card
 owner, else `TEAMHUB_DEFAULT_APPROVER`.
 
 ## Known gaps between the design and the code

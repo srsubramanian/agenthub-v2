@@ -159,7 +159,7 @@ needs its own deny rules. Review changes to any `CLAUDE.md` in PRs and keep this
 ## Open decisions (do not assume)
 
 Systems of record, pilot teams, brain owners, change-risk scoring, Snowflake skills, the hub
-runner's language (Go or packaged Python), whether a shared edit needs the card owner's approval,
+runner's packaging and MDM, whether a shared edit needs the card owner's approval,
 how each system delivers events, artifact retention. Ask before baking any of these into code; keep
 them behind config or connector interfaces. Each design doc ends with its own open decisions.
 
@@ -167,4 +167,4 @@ Decided on 2026-12-05 (see the brief): the agent runtime is self-hosted LangGrap
 EventBridge through SQS; the hub is a micro-frontend in the existing portal shell, which owns
 sign-in and the theme; release holds go to the release manager, rollbacks to the affected team's
 on-call lead and status-page updates to the incident lead (the code still routes reviews to the
-card owner).
+card owner); the hub runner is packaged Python.

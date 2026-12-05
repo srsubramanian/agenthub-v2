@@ -159,7 +159,9 @@ Phases are sequential, not to scale; dates are set once the pilot teams are chos
 - [ ] Who owns the brain: verification owners per area and the re-check interval for stale facts.
 - [ ] Change-risk scoring: build in-house from change history, or use a vendor model.
 - [ ] How the Snowflake debug explorer joins the hub as skills.
-- [ ] Hub runner: build it in Go or as packaged Python.
+- [x] Hub runner language.
+
+  Decided on 5 December 2026: packaged Python. The working runner in agenthub-v2 is already Python and shares the hub's message models, so the team keeps one language.
 
 ## References
 

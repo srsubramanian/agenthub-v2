@@ -140,7 +140,7 @@ Decided by subra 2026-12-05: skills and the tasks the hub sends to runners are v
 
 ## Rollout
 
-- Built as a single binary (language open: Go or packaged Python), code-signed for macOS and
+- Built in Python and packaged as a single binary (decided 2026-12-05), code-signed for macOS and
   Windows, distributed through MDM, auto-updated.
 - Pilot with the one team on the hub, read-only skills only.
 - Track per skill: requests, confirmations, declines, failures, median time to result.
@@ -203,7 +203,7 @@ the connections), output redaction beyond "declared keys, scalar values only".
 
 ## Open decisions (do not assume)
 
-- Runner language and packaging, and which MDM it ships through.
+- How the runner is packaged, and which MDM it ships through (language decided: Python).
 - SSO provider and token lifetime for device login.
 - Which skills come first, and whether the Snowflake trace runs locally at all or server-side.
 - Who approves runner skills before they are signed.
