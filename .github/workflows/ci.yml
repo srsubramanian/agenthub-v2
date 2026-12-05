@@ -43,6 +43,8 @@ jobs:
         run: uv sync --locked --all-packages --all-extras
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
+      - name: Design guardrails (docs/team-hub-brief.md)
+        run: python3 tools/check_guardrails.py
       - name: Tests
         run: uv run pytest -q
 

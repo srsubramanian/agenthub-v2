@@ -1,6 +1,7 @@
 # Team Hub design docs
 
-Start with the root [`CLAUDE.md`](../CLAUDE.md): its **Design guardrails** section is the short list
+Start with the [project brief](team-hub-brief.md): the vision, design principles and guardrails
+that every change must follow, copied from subra's Claude Doc. Then the root [`CLAUDE.md`](../CLAUDE.md): its **Design guardrails** section is the short list
 of decisions that must not be undone. These docs hold the reasoning and the detail. Each doc ends
 with its own open decisions.
 
@@ -30,13 +31,16 @@ the reference (`teamhub_shared.parts`, `teamhub_shared.edits`, `services/api/...
 Do not bake these into code; keep them behind config or an interface and ask first.
 
 - Systems of record, and how each one delivers events
-- The pilot team
-- Agent runtime: self-hosted LangGraph or LangSmith Agent Server
-- Portal shell or standalone
-- Approvers per review type (today: the card owner, else `TEAMHUB_DEFAULT_APPROVER`)
+- The pilot teams
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
 - Brain owners, change-risk scoring, Snowflake skills
+- The hub runner's language: Go or packaged Python
 - How long S3 keeps validation artifacts (30 days is a placeholder)
+
+Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as the agent
+runtime; the hub inside the existing portal shell; approvers per review type (release manager,
+on-call lead of the affected team, incident lead). The code still routes every review to the card
+owner, else `TEAMHUB_DEFAULT_APPROVER`.
 
 ## Known gaps between the design and the code
 
