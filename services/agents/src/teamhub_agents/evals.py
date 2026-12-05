@@ -326,4 +326,10 @@ def decided(out: Outcome) -> dict[str, Any]:
         "trace": [(str(e.actor), e.action, e.thread_id) for e in out.audit if e.action in rules],
     }
     text = json.dumps(whole, default=str, sort_keys=True)
-    return json.loads(re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+(Z|\+00:00)", "<time>", text))
+    return json.loads(blank_times(text))
+
+
+def blank_times(text: str) -> str:
+    """Timestamps and wall-clock words ("since 15:25 UTC") differ between two runs; blank them."""
+    text = re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+(Z|\+00:00)", "<time>", text)
+    return re.sub(r"\b\d\d:\d\d UTC\b", "<clock>", text)
