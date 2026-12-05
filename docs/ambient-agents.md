@@ -53,8 +53,9 @@ What is missing:
 
 ## The roadmap, in order of payoff
 
-Steps 1 and 2 go together and come first, because every later agent needs events to wake it and
-real data to read.
+Step 1 comes first and is being built now as an event layer on demo data, since no pilot team or
+systems of record are chosen yet (subra, 2026-12-05). Step 2 follows as soon as the pilot team is
+picked. Every later agent needs both: events to wake it and real data to read.
 
 ### 1. Make them truly ambient: event-driven triggers
 
@@ -185,7 +186,8 @@ a deploy or a debug script for a failing test, with the person confirming.
 
 | Phase | Steps | Why this order |
 | --- | --- | --- |
-| A | 1 Triggers + 2 Real data, Release and Briefing only, shadow mode first | Everything else depends on events and real data |
+| A1 | 1 Triggers on demo data, Release and Briefing (in progress) | Makes the canvas live now; connectors plug in later without changing agents |
+| A2 | 2 Real data for the pilot team, shadow mode first | Needs the pilot team and systems of record decided |
 | B | 3 Ops watch, 4 Quality | Highest day-to-day value once data flows; Quality reuses prod validation |
 | C | 5 Knowledge | Needs real incidents and chats to learn from; makes Ops watch better |
 | D | 6 Tile feedback loop, 7 Agent-requested local actions | Need weeks of usage and the production hub runner |
