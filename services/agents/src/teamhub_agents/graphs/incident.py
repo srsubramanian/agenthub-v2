@@ -30,6 +30,7 @@ from teamhub_shared.models import (
 )
 
 from teamhub_agents.context import AgentContext
+from teamhub_agents.investigate import look_further, with_findings
 from teamhub_agents.wording import reword
 
 AGENT = AgentName.incident
@@ -51,6 +52,7 @@ class IncidentState(TypedDict, total=False):
     # Per run:
     answers: dict[str, dict[str, Any] | None]  # question -> answer; None = not answered
     cards: list[Card]
+    findings: list[dict[str, Any]]  # this run's investigate step; decide never reads it
     review: ReviewRequest | None
     decision: ReviewDecision | None
 
@@ -296,10 +298,19 @@ def build_graph(ctx: AgentContext):
             audit.record(AGENT, "propose", thread, review.model_dump())
         return {"cards": [card], "review": review}
 
+    def investigate(state: IncidentState) -> IncidentState:
+        """Claude may look further, inside a budget. Its findings are a labelled hint: they are
+        written after the rules decided and never change urgency, sources, reviews or events."""
+        cards = state.get("cards", [])
+        facts = {"incident": state.get("incident"), "answers": state.get("answers")}
+        found = look_further(ctx.investigator, cards[0], facts) if cards else []
+        return {"findings": found}  # always set, so an old run's findings never linger
+
     def write(state: IncidentState) -> IncidentState:
         """Claude words how the pieces fit; urgency, causes and the review stay as decided."""
         facts = {"incident": state.get("incident"), "answers": state.get("answers")}
-        return {"cards": [reword(llm, AGENT, c, facts) for c in state.get("cards", [])]}
+        cards = [reword(llm, AGENT, c, facts) for c in state.get("cards", [])]
+        return {"cards": [with_findings(c, state.get("findings")) for c in cards]}
 
     def route(state: IncidentState) -> str:
         return "review" if state.get("review") else END
@@ -319,11 +330,13 @@ def build_graph(ctx: AgentContext):
     g = StateGraph(IncidentState)
     g.add_node("gather", gather)
     g.add_node("decide", decide)
+    g.add_node("investigate", investigate)
     g.add_node("write", write)
     g.add_node("review", review)
     g.add_edge(START, "gather")
     g.add_edge("gather", "decide")
-    g.add_edge("decide", "write")
+    g.add_edge("decide", "investigate")
+    g.add_edge("investigate", "write")
     g.add_conditional_edges("write", route, ["review", END])
     g.add_edge("review", END)
     return g

@@ -226,10 +226,17 @@ def test_an_mcp_tool_in_the_catalog_needs_a_pin_and_must_be_read_only():
 
 def test_an_agent_reads_an_mcp_tool_only_when_its_spec_lists_it():
     servers = McpServers(demo_mcp_connections())
-    release = BY_NAME[AgentName.release]
+    ops = context_for(BY_NAME[AgentName.ops_watch], demo_systems(), mcp=servers)
     with pytest.raises(ToolRefused):
-        context_for(release, demo_systems(), mcp=servers).tools.call("scm.list_pull_requests")
-    listed = replace(release, tools=(*release.tools, "scm.list_pull_requests"))
-    assert check_specs([listed if s.name == listed.name else s for s in SPECS]) == []
-    result = context_for(listed, demo_systems(), mcp=servers).tools.call("scm.list_pull_requests")
+        ops.tools.call("scm.list_pull_requests")
+    release = context_for(BY_NAME[AgentName.release], demo_systems(), mcp=servers)
+    result = release.tools.call("scm.list_pull_requests")
     assert [p.id for p in result.items] == ["PR-412", "PR-415"]
+
+
+def test_investigate_needs_something_to_look_at():
+    ops = BY_NAME[AgentName.ops_watch]
+    empty = replace(ops, investigate_tools=())
+    assert check_specs([empty if s.name == ops.name else s for s in SPECS]) == [
+        "ops_watch: investigate is on with nothing to look at"
+    ]

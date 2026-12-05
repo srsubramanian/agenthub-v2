@@ -14,7 +14,7 @@ from teamhub_agents.spec import AgentSpec, ReviewRule, Route
 SPEC = AgentSpec(
     name=AgentName.incident,
     kind="orchestrator",
-    version="1.0.0",
+    version="1.1.0",
     status="live",
     thread_kind="incident",
     build=incident.build_graph,
@@ -27,7 +27,9 @@ SPEC = AgentSpec(
             lambda e: incident_thread(e.data["alert_id"]),
         ),
     ),
-    asks=("open_alerts", "recent_changes"),
+    asks=("open_alerts", "recent_changes", "pull_requests"),
+    # After the rules decide, Claude may ask those questions again, differently, and add findings.
+    investigate=True,
     # Once the incident card is posted, the dispatcher tells Ops watch and Release (IncidentOpened)
     # so each updates its own card. The orchestrator itself emits nothing.
     announces={EventType.incident_suspected: EventType.incident_opened},

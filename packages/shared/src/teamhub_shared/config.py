@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Who approves a real-world action asked for on the canvas when the card has no owner. Who
     # approves which review type is an open decision; keep it in config until it is settled.
     default_approver: str = "release-manager"
+    # The investigate step's budget per run (docs/specialist-agents.md, section 2a). 0 calls = off.
+    investigate_max_calls: int = 6
+    investigate_seconds: float = 30.0
     # Team lead per team, e.g. {"payments-core": "priya.n"}. Told when someone claims a workstream
     # and can undo the claim. Who leads which team is an open decision, so it lives in config.
     team_leads: dict[str, str] = {}

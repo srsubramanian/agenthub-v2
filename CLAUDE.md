@@ -72,6 +72,9 @@ how each one is enforced. If a task seems to need breaking one, stop and ask fir
   expiry. Every card says why it is there and cites where its facts came from.
 - **Rules decide, Claude words.** Urgency, kind, gates, sources and reviews come from code we can
   test. The model only rewords title, `why` and a summary; any failure keeps the rules' words.
+  Where an agent's spec turns it on, an **investigate step** runs after the rules have decided:
+  Claude picks from a short list of read-only lookups inside a budget and may add at most three
+  cited findings, shown as a labelled hint. Findings never change what the rules decided.
 
 **Changes by people (chat bar and click-and-ask)**
 - **Edits start private:** preview > keep (only you see it) > share (team) > undo. Never apply a

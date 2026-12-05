@@ -73,6 +73,26 @@ class OpenAlerts(BaseModel):
     sources: list[Source] = Field(default_factory=list, max_length=40)
 
 
+class PullRequestsRequest(_Request):
+    change: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9._#-]+$")
+    since_hours: int = Field(default=24, ge=1, le=168)
+
+
+class PullRequestSummary(BaseModel):
+    id: str
+    title: str
+    author: str
+    merged_at: datetime | None = None
+    change: str | None = None
+
+
+class PullRequests(BaseModel):
+    """Pull requests merged lately, all of them or those that ship under one change ticket."""
+
+    pull_requests: list[PullRequestSummary] = Field(default_factory=list, max_length=20)
+    sources: list[Source] = Field(default_factory=list, max_length=40)
+
+
 @dataclass(frozen=True)
 class Question:
     name: str
@@ -86,5 +106,6 @@ QUESTIONS: dict[str, Question] = {
     for q in (
         Question("recent_changes", AgentName.release, RecentChangesRequest, RecentChanges),
         Question("open_alerts", AgentName.ops_watch, OpenAlertsRequest, OpenAlerts),
+        Question("pull_requests", AgentName.release, PullRequestsRequest, PullRequests),
     )
 }

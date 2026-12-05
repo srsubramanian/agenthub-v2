@@ -13,7 +13,7 @@ def _has_change(e: HubEvent) -> bool:
 SPEC = AgentSpec(
     name=AgentName.release,
     kind="specialist",
-    version="1.2.0",
+    version="1.3.0",
     status="live",
     thread_kind="change",
     build=release.build_graph,
@@ -39,8 +39,12 @@ SPEC = AgentSpec(
         ),
     ),
     schedules=("rate(1 hour)",),  # release days only; filtered in worker
-    tools=("change.upcoming", "ci.recent_runs", "hub.recent_events"),
-    answers={"recent_changes": release.answer_recent_changes},
+    # scm.* is served by an MCP server; Release reads it only to answer other agents.
+    tools=("change.upcoming", "ci.recent_runs", "hub.recent_events", "scm.list_pull_requests"),
+    answers={
+        "recent_changes": release.answer_recent_changes,
+        "pull_requests": release.answer_pull_requests,
+    },
     card_kinds=(CardKind.release_slipping, CardKind.go_no_go, CardKind.live_window),
     areas=(Area.changes,),
     reviews=(ReviewRule("hold_release", "the change's approver, else the default approver"),),

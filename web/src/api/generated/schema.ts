@@ -766,7 +766,7 @@ export interface components {
              */
             op: "add_part";
             /** Part */
-            part: components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["ActionBarPart"];
+            part: components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["FindingsPart"] | components["schemas"]["ActionBarPart"];
             /**
              * Index
              * @description Default: at the end
@@ -1097,7 +1097,7 @@ export interface components {
              * Parts
              * @description Body composed from the catalog
              */
-            parts?: (components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["ActionBarPart"])[];
+            parts?: (components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["FindingsPart"] | components["schemas"]["ActionBarPart"])[];
             /** Actions */
             actions?: components["schemas"]["CardAction"][];
             /**
@@ -1287,6 +1287,41 @@ export interface components {
          * @enum {string}
          */
         EventType: "BuildFailed" | "BuildPassed" | "TestRunFinished" | "DeployFinished" | "TicketMoved" | "AlertFired" | "AlertResolved" | "ReviewDecided" | "IncidentSuspected" | "IncidentOpened" | "IncidentClosed";
+        /** Finding */
+        Finding: {
+            /** Text */
+            text: string;
+            /** Sources */
+            sources: components["schemas"]["FindingSource"][];
+        };
+        /** FindingSource */
+        FindingSource: {
+            /** System */
+            system: string;
+            /** Ref */
+            ref: string;
+        };
+        /**
+         * FindingsPart
+         * @description What Claude found when it looked further after the rules had decided the card.
+         *
+         *     A hint, always shown with a fixed label saying so: it is not checked by rules and changes
+         *     nothing else on the card. Only an agent's investigate step writes it; people and chat cannot.
+         */
+        FindingsPart: {
+            /**
+             * Fallback
+             * @description Plain text shown if this part cannot be rendered
+             */
+            fallback?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "findings";
+            /** Items */
+            items: components["schemas"]["Finding"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1564,7 +1599,7 @@ export interface components {
             /** Index */
             index: number;
             /** Part */
-            part: components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["ActionBarPart"];
+            part: components["schemas"]["StatPart"] | components["schemas"]["SparklinePart"] | components["schemas"]["TablePart"] | components["schemas"]["TimelinePart"] | components["schemas"]["StatusListPart"] | components["schemas"]["PersonPart"] | components["schemas"]["CalloutPart"] | components["schemas"]["DiffPart"] | components["schemas"]["ProgressPart"] | components["schemas"]["CountdownPart"] | components["schemas"]["TextPart"] | components["schemas"]["FindingsPart"] | components["schemas"]["ActionBarPart"];
         };
         /**
          * RequestAction

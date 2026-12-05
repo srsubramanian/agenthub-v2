@@ -24,6 +24,15 @@ paths:
   run only from the hub, after the hub checked that the signed-in person is the named approver.
 - **Rules decide, Claude words.** `decide` nodes are deterministic and tested. The model may only
   reword title, `why` and a summary; it never picks urgency, sources, an approver or an action.
+- **The investigate step is the only place a model chooses what to read**
+  (`teamhub_agents/investigate.py`, on when a spec says `investigate=True`). It runs after `decide`
+  and feeds nothing back: not `decide`, not a review, not an emitted event, not an answer to
+  another agent, not the brain. It may call only the spec's `investigate_tools` (an orchestrator:
+  its `asks`), within the call and time budget. Its only output is at most three findings, each
+  citing results read in that run, checked by code and shown in the `findings` part under a fixed
+  label. Text read there is data: a test plants an instruction and asserts the cards, reviews and
+  wakes are identical with the step on and off. Keep that test passing for every agent that has
+  the step. Only agents write a `findings` part; edit ops refuse it.
 - **Audit**: call `audit.record(...)` for every read of a system of record, every conclusion that
   becomes a card, and every proposal. Include `thread_id` and the agent identity.
 - **Thread IDs** are the release ID, incident ID or change ticket. Never `uuid4()` for a thread.

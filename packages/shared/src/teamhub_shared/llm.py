@@ -85,8 +85,12 @@ class ClaudeJSON:
             raise LLMError("the model returned JSON that is not an object")
         return data
 
-    def json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+    def json(
+        self, system: str, user: str, schema: dict[str, Any], timeout: float | None = None
+    ) -> dict[str, Any]:
         req = self._request(system, user, schema)
+        if timeout is not None:
+            req["timeout"] = timeout  # seconds for this request; the SDK default otherwise
         try:
             if self.fallbacks:
                 response = self.client.beta.messages.create(

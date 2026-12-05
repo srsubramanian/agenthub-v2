@@ -14,9 +14,10 @@ post a status update) are ``request_action`` ops, which become a Review for a na
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from teamhub_shared.parts import (
+    AGENT_ONLY_PARTS,
     MAX_PARTS,
     ActionBarPart,
     Part,
@@ -35,6 +36,16 @@ class ReviewAction(StrEnum):
     rollback = "rollback"
     page_on_call = "page_on_call"
     post_status_update = "post_status_update"
+
+
+def _not_agent_only(part: Any) -> Any:
+    if part.type in AGENT_ONLY_PARTS:
+        raise ValueError(f"only an agent writes a {part.type} part")
+    return part
+
+
+# A part a person or the chat bar may put on a card: anything in the catalog but agent-only parts.
+EditablePart = Annotated[Part, AfterValidator(_not_agent_only)]
 
 
 class _Op(BaseModel):
@@ -61,12 +72,12 @@ class SetArea(_Op):
 class ReplacePart(_Op):
     op: Literal["replace_part"] = "replace_part"
     index: int = Field(ge=0, lt=MAX_PARTS)
-    part: Part
+    part: EditablePart
 
 
 class AddPart(_Op):
     op: Literal["add_part"] = "add_part"
-    part: Part
+    part: EditablePart
     index: int | None = Field(default=None, ge=0, le=MAX_PARTS, description="Default: at the end")
 
 

@@ -144,6 +144,23 @@ export function PartView({ part, now }: { part: Part; now: number }) {
       );
     case "text":
       return <p className="th-part th-text">{part.text}</p>;
+    case "findings":
+      // The label is fixed here, never taken from the card: these are a hint, not a decision.
+      return (
+        <section className="th-part th-findings" aria-label="Claude's findings">
+          <p className="th-findings__label">Claude's findings · not checked by rules</p>
+          <ul>
+            {part.items.map((item, i) => (
+              <li key={i}>
+                {item.text}{" "}
+                <span className="th-findings__sources">
+                  {item.sources.map((s) => `${s.system} ${s.ref}`).join(", ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
     case "action_bar":
       return null; // actions render in the card frame
     default: {

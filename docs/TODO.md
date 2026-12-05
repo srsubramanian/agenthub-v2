@@ -41,6 +41,8 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 - [ ] MCP: one short connection per tool call today (fine in memory). For real servers add the
   HTTP transport with a read-scoped service account from the environment, reuse connections, and
   map `team` to the server's own project or repository names in config.
+- [ ] Investigate step: measure and cap tokens per run (today: calls, seconds and result size),
+  and try it against a real model on demo data before the pilot.
 - [ ] Accept events only for known teams (one team today; `team` comes from the event).
 - [ ] Emitted events live in the dispatcher's memory during a chain. Retried on redelivery today;
   move them to an outbox table or the bus when the worker runs as more than one instance.

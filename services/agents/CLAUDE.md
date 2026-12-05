@@ -8,7 +8,7 @@ Read `.claude/rules/agent-safety.md` before changing anything here.
 `docs/specialist-agents.md` is the design for how agents fit together. Built: the agent contract
 (`AgentSpec`), the tool gateway with per-agent allowlists over connector tools and MCP servers
 (a demo source-control server today; no agent lists its `scm.*` tools yet), typed
-questions between agents, and the incident orchestrator. Not built yet: the investigate step. Do not add tools, MCP clients or
+questions between agents, and the incident orchestrator, and the investigate step (Ops watch and the orchestrator). Do not add tools, MCP clients or
 agent-to-agent calls outside that design.
 
 ## Layout
@@ -18,7 +18,11 @@ agent-to-agent calls outside that design.
   typed question from `teamhub_shared.consults.QUESTIONS`; only questions in the spec's `asks`.
   The answer is typed data or `None` (unknown, never "nothing"). An agent answers with a plain
   function in its spec's `answers`: its own tools only, no model, no cards, no asking.
-- `context.py`: `AgentContext` (`tools`, `ask`, `llm`, `team`) is all a graph gets. `ctx.tools.call(name,
+- `investigate.py`: the investigate step. `look_further(ctx.investigator, card, facts)` returns
+  checked findings (or none: quiet card under urgency 60, no model, step off, any failure);
+  `with_findings(card, findings)` adds the one `findings` part. Budget from settings
+  (`TEAMHUB_INVESTIGATE_MAX_CALLS`, `TEAMHUB_INVESTIGATE_SECONDS`; 0 calls turns it off).
+- `context.py`: `AgentContext` (`tools`, `ask`, `llm`, `team`, `investigator`) is all a graph gets. `ctx.tools.call(name,
   thread_id, **args)` goes through the tool gateway (`teamhub_shared.tools`), which allows only
   the tool names in the agent's spec. Graphs never touch a connector directly.
 - `specs/<agent>.py`: one `AgentSpec` per agent (`spec.py`): version, status, what wakes it, the
@@ -44,7 +48,9 @@ agent-to-agent calls outside that design.
 ## Graph shape
 
 `gather` (read-only connector calls, each audited) → `decide` (rules: urgency 0-100, a one-line
-`why`, sources, and whether a review is needed) → `write` (Claude may reword the card) → optional
+`why`, sources, and whether a review is needed) → `investigate` (only where the spec has it on:
+Claude looks further within a budget and returns cited findings) → `write` (Claude may reword
+the card; findings are added as one labelled part) → optional
 `review` (LangGraph `interrupt()` with a `ReviewRequest`). The graph returns `cards`; the worker
 posts them. Builders take `build_graph(ctx)`.
 
@@ -84,7 +90,8 @@ posts them. Builders take `build_graph(ctx)`.
 - **Rules decide, Claude words.** Urgency, kind, gates, sources, owner and the review come from
   `decide`, which stays deterministic and tested. `write` may only change title, `why` and add one
   summary text part, and must fall back to the rules' words on any failure. Never let model output
-  choose urgency, an approver or an action.
+  choose urgency, an approver or an action. Findings from `investigate` go only into the
+  `findings` part: never read `state["findings"]` in `gather`, `decide`, `review` or an answer.
 - **Cards come from the catalog.** Build `parts` from `teamhub_shared.parts` and cite at least one
   `Source` per card. Set `owner` when the subject has one. Do not use `Card.body`.
 - **One card per agent per thread.** Update the card for a thread; never post a second one. The

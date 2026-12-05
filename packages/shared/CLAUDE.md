@@ -8,8 +8,9 @@ Code both processes use: data models, connectors, the audit helper and config. N
 - `models.py`: Pydantic v2 models that cross a boundary: `Card`, `InboxItem`, `ReviewRequest`,
   `ReviewDecision`, `LiveEvent`, `Source`. This is the source of truth for the OpenAPI schema and the
   generated TypeScript types.
-- `parts.py`: the card parts catalog (12 parts: stat, sparkline, table, timeline, status_list,
-  person, callout, diff, progress, countdown, text, action_bar) and `compose_parts`, the server check.
+- `parts.py`: the card parts catalog (13 parts: stat, sparkline, table, timeline, status_list,
+  person, callout, diff, progress, countdown, text, findings, action_bar; `findings` is
+  agent-only: edit ops refuse to add or rewrite it) and `compose_parts`, the server check.
   Invalid parts become plain text (the part's own `fallback`, else a neutral line) and are listed in
   `Card.part_issues`; they never reject the card. Cardholder-looking numbers are removed.
 - `queries.py`: approved queries a data part may reference (`data_ref`), and the resolver protocol.

@@ -2,7 +2,7 @@
 
 Status: steps 1 to 5 of the build order are built (the agent contract; the tool gateway over
 connector tools and MCP servers, with a demo source-control server; typed questions; Ops watch;
-the incident orchestrator). The investigate step and the eval harness are design
+the incident orchestrator; the investigate step). The eval harness is design
 (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
@@ -174,8 +174,9 @@ true while Claude does more than word.
   own read-only allowlist, through the same gateway and the same three locks. For the
   orchestrator, which has no tools, the choices are its `asks`. Arguments are checked against the
   typed input schema, so the model cannot send free text to a server.
-- **Budget:** 6 calls, 30 seconds and a token cap per run, all config. When the budget ends, the
-  step ends with what it has.
+- **Budget:** 6 calls and 30 seconds per run (config), and a cap on how much result text is read
+  back to the model. When the budget ends, the step ends with what it has. An orchestrator's
+  questions also count against the 5 questions per run of section 3.
 - **Output: findings.** At most 3, each one short claim plus the ids of the tool results it rests
   on. Code checks every finding: a cited id must be a result returned in this run, the text passes
   the sensitive-data scan, and the length cap holds. A finding that fails is dropped and audited.
@@ -188,8 +189,8 @@ true while Claude does more than word.
   and asserts that urgency, kind, review and events are identical with the step on and off.
 - **Failure:** any error, timeout or refusal means the card is posted without findings.
 - **Audit:** `investigate.started` (budget), every `tool.call` marked `chosen_by: model`,
-  `investigate.finding`, `investigate.dropped` (with why), `investigate.ended` (calls and tokens
-  used).
+  `investigate.finding`, `investigate.dropped` (with why), `investigate.refused` (a lookup that
+  is not offered), `investigate.failed`, `investigate.ended` (calls used and why it ended).
 - **Evals:** a scripted fake model in CI; the on/off invariant above runs for every agent scenario.
 
 The guardrail line "the model only rewords title, `why` and a summary" in the root `CLAUDE.md`
@@ -208,6 +209,7 @@ typed answer and exactly one answering agent:
 | `recent_changes` | Release | service, since | changes and production deploys: id, title, when, status, sources |
 | `release_status` | Release | change id | gates, state, open review if any, sources |
 | `open_alerts` | Ops watch | service or team | alerts: id, severity, since, sources |
+| `pull_requests` | Release | change id, since | merged pull requests: id, title, author, when, sources |
 | `test_health` | Quality | service or change id | last runs, failing and flaky tests, sources |
 | `known_facts` | Knowledge | subject, fact types | cited brain facts (owner, runbook, past incidents) |
 
@@ -387,8 +389,11 @@ Small PRs, each with tests and green CI, all on demo data:
    card folding, `make incident-story`. It asks `open_alerts` and `recent_changes`; `test_health`
    and `known_facts` wait for Quality and Knowledge. Release links only the nearest suspected
    change.
-6. **Investigate step:** the `findings` part, the step on Ops watch and the orchestrator, the
-   on/off invariant eval, the guardrail wording in `CLAUDE.md`.
+6. **Investigate step (built):** `teamhub_agents/investigate.py`, the `findings` part (agent-only)
+   and its web renderer. On for Ops watch (`alerts.open`, `hub.recent_events`) and for the
+   orchestrator, which may ask its questions again, including the new `pull_requests` question
+   that Release answers from the source-control MCP server. The on/off invariant test plants an
+   instruction in a pull request title. Token use is not measured yet (`docs/TODO.md`).
 7. **Eval harness** in CI (can land earlier if the YAML files grow first).
 
 Later, each its own design check: Quality, Knowledge, the event transport for questions and the
