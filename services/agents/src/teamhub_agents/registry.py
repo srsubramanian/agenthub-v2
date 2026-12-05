@@ -1,13 +1,11 @@
-"""Agent name -> graph builder. Phase 1: briefing and release."""
+"""Agent name -> graph builder, for every agent whose spec is not ``off``."""
 
 from collections.abc import Callable
 
 from teamhub_shared.models import AgentName
 
-from teamhub_agents.graphs import briefing, release
+from teamhub_agents.specs import SPECS
 
 REGISTRY: dict[AgentName, Callable] = {
-    AgentName.briefing: briefing.build_graph,
-    AgentName.release: release.build_graph,
-    # Phase 2: AgentName.quality, AgentName.ops_watch. Phase 3: AgentName.knowledge.
+    s.name: s.build for s in SPECS if s.status != "off" and s.build is not None
 }

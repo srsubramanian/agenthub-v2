@@ -35,7 +35,7 @@ system of record ──adapter──▶ POST /v1/events ──▶ bus ──▶ 
 | Front door | `POST /v1/events` | Bearer token from `TEAMHUB_EVENTS_INGEST_TOKEN` (unset = local only). 202 with `{key, duplicate}`. |
 | Local queue | `GET /v1/events/pull` | Long poll, each event handed out once. Only with `env=local` and `TEAMHUB_EVENT_BUS=local`. |
 | History | `GET /v1/events?team=` | Newest first. Table `hub_events` (migration 0005). |
-| Routing | `teamhub_agents.routing` | The single list of routes. Pure: looks only at the event. `event_patterns()` gives one EventBridge rule per route. |
+| Routing | `teamhub_agents.routing` | The single list of routes, built from the agent specs (`teamhub_agents/specs`). Pure: looks only at the event. `event_patterns()` gives one EventBridge rule per route. |
 | Wake ledger | `teamhub_agents.ledger` | One row per (event key, agent) in `agent_wakes`. Failed wakes can be retried; a wake stuck in `running` for 15 minutes can be taken over. |
 | Dispatcher | `teamhub_agents.dispatch` | Route, dedupe, audit, run, post the card, request or withdraw the review. `ReviewDecided` resumes the paused run instead. |
 | Sources | `teamhub_agents.sources` | `ApiPullSource` (local), `SqsSource` (prod). |
@@ -97,6 +97,8 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
 | `trigger.received` | the agent | a wake started; detail has the event key, type and route |
 | `wake.duplicate`, `wake.skipped`, `wake.failed`, `event.unrouted` | `event-router` | a wake did not run |
 | `read`, `conclude`, `propose` | the agent | as before |
+| `spec.loaded` | `worker` | at start: each agent's version, status and permissions digest |
+| `spec.refused` | `event-router` | a run's card or review was outside the agent's spec; nothing was posted |
 | `review.requested`, `review.withdrawn`, `review.<decision>` | agent or reviewer | review lifecycle |
 
 ## Production shape

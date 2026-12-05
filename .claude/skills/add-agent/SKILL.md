@@ -13,10 +13,12 @@ description: Add a new ambient agent (LangGraph graph, trigger, eval and wiring)
    `cards`; the worker posts them. If it proposes a state change, add a `review` node after `write`
    that calls `interrupt()` with a `ReviewRequest` for a named person, like `graphs/release.py`.
    The agent never approves and never executes the action.
-3. **Register** the builder in `services/agents/src/teamhub_agents/registry.py`.
-4. **Trigger.** Add what wakes it in `services/agents/src/teamhub_agents/`: an event route in
-   `routing.py` (the single list of routes, `docs/event-layer.md`) or a schedule in `triggers.py`,
-   with a thread-ID rule (release ID, incident ID or change ticket). One card per agent per thread.
+3. **Spec.** Add `services/agents/src/teamhub_agents/specs/<name>.py` with its `AgentSpec`
+   (`docs/specialist-agents.md`) and list it in `specs/__init__.py`. The registry, routes and
+   schedules are built from the specs; do not edit them. List only the card kinds, areas and
+   review actions the agent needs: the dispatcher refuses anything else.
+4. **Trigger.** In the spec: `routes` (event -> meaningful thread: release ID, incident ID or
+   change ticket; `docs/event-layer.md`) and `schedules`. One card per agent per thread.
 5. **Tests.** Add `services/agents/tests/test_<name>.py` using the fake connectors; cover "nothing to
    report", "one urgent card" and, if relevant, "review approved / rejected".
 6. **Eval.** Add `services/agents/evals/<name>.yaml` with at least five recorded scenarios and the

@@ -1,6 +1,7 @@
 # Specialist agents: a router, narrow specialists and one orchestrator
 
-Status: design, no code yet (2026-12-05). Scope: one team. Builds on
+Status: step 1 of the build order (the agent contract) is built; the rest is design
+(2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
 by subra on 2026-12-05; what is still open is listed at the end and sits behind config.
@@ -351,8 +352,10 @@ this card say that, and which agent said it?".
 
 Small PRs, each with tests and green CI, all on demo data:
 
-1. **Contract:** `AgentSpec`, specs for Release and Briefing, routes and triggers built from specs,
-   the spec check, `spec.loaded`. No behaviour change.
+1. **Contract (built):** `AgentSpec`, specs for Release and Briefing, routes and triggers built
+   from specs, the spec check, `spec.loaded`, `spec.refused`, `agent_version` and `cause` on every
+   audit record of a wake. Card kinds, areas and review actions are enforced; `tools`, `asks`,
+   `answers` and `emits` are declared but empty until their steps land.
 2. **Tools:** gateway, catalog, allowlist and pin, connector tools; Release and Briefing move to
    `ctx.tools`. An MCP tool source with a small fake read-only MCP server on demo data, to prove
    the three locks before any real server is chosen.
