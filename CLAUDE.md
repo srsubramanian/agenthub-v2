@@ -15,7 +15,8 @@ Phase 1 pilot: Briefing and Release agents, read-only, 2 or 3 teams, team canvas
 | `services/agents/` | LangGraph agents + worker entrypoint, triggers, evals | yes |
 | `web/` | React + TypeScript micro-frontend (Team canvas, My space, Brain, Skills) | yes |
 | `migrations/` | SQL migrations for Aurora PostgreSQL | no, see `.claude/rules/migrations.md` |
-| `infra/` | Deployment notes (ECS/Fargate, EventBridge) | no |
+| `infra/` | Deployment notes (ECS/Fargate, EventBridge, S3 artifacts) | no |
+| `tools/playwright-reporter/` | Reporter the prod validation suite uses to post results | no |
 
 One Python codebase (uv workspace) runs as **two processes from one image**: the API service and the
 agent worker. Do not import `teamhub_api` from `teamhub_agents` or the reverse; share through

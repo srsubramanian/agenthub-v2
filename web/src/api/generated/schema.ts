@@ -409,6 +409,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/validation/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Upload
+         * @description The suite asks where to put its screenshots, traces and report. Each file gets a presigned
+         *     PUT URL, valid for minutes, bound to its key, type, size and encryption. No AWS credentials ever
+         *     reach the machine.
+         */
+        post: operations["create_upload_v1_validation_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/validation/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Artifact
+         * @description Redirects to a fresh presigned GET (valid for minutes) for a screenshot, trace or report.
+         *     Cards link here, never to S3 directly, so a link on a card never expires or leaks.
+         */
+        get: operations["open_artifact_v1_validation_artifacts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/validation/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Result
+         * @description The suite's reporter posts one run. Stored append-only; the run's card is posted or replaced
+         *     (a late result replaces a "didn't run" card for the same slot).
+         */
+        post: operations["post_result_v1_validation_results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/validation/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description Recent runs, newest first.
+         */
+        get: operations["list_runs_v1_validation_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/validation/check-missed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Missed
+         * @description Internal, called on a schedule (EventBridge): posts a "didn't run" card for each expected run
+         *     in the last 24 hours that never reported. Idempotent. ``now`` is for replays and tests.
+         */
+        post: operations["check_missed_v1_validation_check_missed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -478,6 +583,21 @@ export interface components {
             id: components["schemas"]["Area"];
             /** Label */
             label: string;
+        };
+        /**
+         * ArtifactFile
+         * @description A file the suite wants to upload: a screenshot, a trace or the zipped report.
+         */
+        ArtifactFile: {
+            /** Name */
+            name: string;
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "image/png" | "image/jpeg" | "application/zip" | "application/json" | "video/webm";
+            /** Size */
+            size: number;
         };
         /**
          * AskRequest
@@ -770,7 +890,7 @@ export interface components {
          * CardKind
          * @enum {string}
          */
-        CardKind: "briefing" | "release_slipping" | "go_no_go" | "live_window" | "incident" | "info";
+        CardKind: "briefing" | "release_slipping" | "go_no_go" | "live_window" | "incident" | "info" | "validation";
         /**
          * CardNote
          * @description A note on a card. Notes go straight to the team canvas.
@@ -946,6 +1066,11 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * NotRunReason
+         * @enum {string}
+         */
+        NotRunReason: "login_failed" | "machine_error" | "missed" | "other";
         /** OnCallSlot */
         OnCallSlot: {
             /**
@@ -984,6 +1109,25 @@ export interface components {
              * @description Hub user id, e.g. 'priya.n'
              */
             handle?: string | null;
+        };
+        /** PresignedUpload */
+        PresignedUpload: {
+            /** Name */
+            name: string;
+            /** Key */
+            key: string;
+            /**
+             * Url
+             * @description Short-lived presigned PUT URL
+             */
+            url: string;
+            /**
+             * Headers
+             * @description Headers the PUT must send, exactly
+             */
+            headers: {
+                [key: string]: string;
+            };
         };
         /** ProgressPart */
         ProgressPart: {
@@ -1315,6 +1459,32 @@ export interface components {
          * @enum {string}
          */
         Tone: "neutral" | "good" | "warn" | "bad" | "info";
+        /**
+         * UploadGrant
+         * @description Where to put each file. The machine never holds AWS credentials.
+         */
+        UploadGrant: {
+            /** Upload Id */
+            upload_id: string;
+            /** Prefix */
+            prefix: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Files */
+            files: components["schemas"]["PresignedUpload"][];
+        };
+        /** UploadRequest */
+        UploadRequest: {
+            /** Team */
+            team: string;
+            /** Suite */
+            suite: string;
+            /** Files */
+            files: components["schemas"]["ArtifactFile"][];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1328,6 +1498,155 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** ValidationFailure */
+        ValidationFailure: {
+            /**
+             * Title
+             * @description Test title path
+             */
+            title: string;
+            /**
+             * File
+             * @description Spec file, relative
+             */
+            file?: string | null;
+            /**
+             * Error
+             * @description First line of the error, scrubbed
+             */
+            error?: string | null;
+            /**
+             * Artifacts
+             * @description S3 keys of screenshots and traces
+             */
+            artifacts?: string[];
+        };
+        /**
+         * ValidationResult
+         * @description One run of a validation suite, as the Playwright reporter posts it.
+         */
+        ValidationResult: {
+            /** Team */
+            team: string;
+            /**
+             * Suite
+             * @description e.g. prod-validation
+             */
+            suite: string;
+            /**
+             * Suite Version
+             * @description Tag or commit
+             */
+            suite_version: string;
+            /**
+             * Environment
+             * @default prod
+             * @constant
+             */
+            environment: "prod";
+            /** @default manual */
+            trigger: components["schemas"]["ValidationTrigger"];
+            /**
+             * Release Id
+             * @description For release runs
+             */
+            release_id?: string | null;
+            /**
+             * Scheduled For
+             * @description The schedule slot this run answers; the hub matches it if unset
+             */
+            scheduled_for?: string | null;
+            /**
+             * Machine
+             * @description Runner label, not a hostname
+             */
+            machine: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /**
+             * Outcome
+             * @default completed
+             * @enum {string}
+             */
+            outcome: "completed" | "not_run";
+            not_run_reason?: components["schemas"]["NotRunReason"] | null;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Passed
+             * @default 0
+             */
+            passed: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Flaky
+             * @default 0
+             */
+            flaky: number;
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /** Failures */
+            failures?: components["schemas"]["ValidationFailure"][];
+            /**
+             * Report Url
+             * @description Where the HTML report is
+             */
+            report_url?: string | null;
+            /**
+             * Report Key
+             * @description S3 key of the zipped HTML report, from an upload grant
+             */
+            report_key?: string | null;
+        };
+        /**
+         * ValidationRun
+         * @description A stored result. Append-only: a re-run is a new row, never an update.
+         */
+        ValidationRun: {
+            /** Id */
+            id?: string;
+            /** Thread Id */
+            thread_id: string;
+            status: components["schemas"]["ValidationStatus"];
+            result: components["schemas"]["ValidationResult"];
+            /** Submitted By */
+            submitted_by: string;
+            /** Card Id */
+            card_id: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at?: string;
+        };
+        /**
+         * ValidationStatus
+         * @enum {string}
+         */
+        ValidationStatus: "passed" | "flaky" | "failed" | "not_run";
+        /**
+         * ValidationTrigger
+         * @enum {string}
+         */
+        ValidationTrigger: "schedule" | "release" | "manual";
         /**
          * Visibility
          * @enum {string}
@@ -1995,6 +2314,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_upload_v1_validation_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadGrant"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_artifact_v1_validation_artifacts_get: {
+        parameters: {
+            query: {
+                key: string;
+            };
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            307: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_result_v1_validation_results_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidationResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_v1_validation_runs_get: {
+        parameters: {
+            query: {
+                team: string;
+                suite?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationRun"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_missed_v1_validation_check_missed_post: {
+        parameters: {
+            query: {
+                team: string;
+                now?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"][];
                 };
             };
             /** @description Validation Error */

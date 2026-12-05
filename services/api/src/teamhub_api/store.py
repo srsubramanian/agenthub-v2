@@ -23,6 +23,7 @@ from teamhub_shared.models import (
     InboxItem,
     LiveEvent,
     OnCallSlot,
+    ValidationRun,
 )
 from teamhub_shared.queries import FakeQueryResolver, QueryResolver
 
@@ -192,6 +193,18 @@ class Store(ABC):
     @abstractmethod
     async def list_inbox(self, person: str) -> list[InboxItem]: ...
 
+    # --- prod validation --------------------------------------------------------------------------
+
+    @abstractmethod
+    async def add_validation_run(self, run: ValidationRun) -> ValidationRun:
+        """Append-only: a re-run is a new row."""
+
+    @abstractmethod
+    async def list_validation_runs(
+        self, team: str, suite: str | None = None, limit: int = 50
+    ) -> list[ValidationRun]:
+        """Newest first (by when the hub received them)."""
+
     # --- history ----------------------------------------------------------------------------------
 
     @abstractmethod
@@ -236,6 +249,7 @@ class MemoryStore(Store):
         self.notes: list[CardNote] = []
         self.inbox: dict[str, InboxItem] = {}
         self.event_log: list[CanvasEvent] = []
+        self.validation_runs: list[ValidationRun] = []
         self._lock = asyncio.Lock()
 
     async def list_cards(
@@ -329,6 +343,20 @@ class MemoryStore(Store):
         items = [i for i in self.inbox.values() if i.person == person]
         return sorted(items, key=lambda i: i.created_at, reverse=True)
 
+    async def add_validation_run(self, run: ValidationRun) -> ValidationRun:
+        self.validation_runs.append(run)
+        return run
+
+    async def list_validation_runs(
+        self, team: str, suite: str | None = None, limit: int = 50
+    ) -> list[ValidationRun]:
+        found = [
+            r
+            for r in reversed(self.validation_runs)
+            if r.result.team == team and (suite is None or r.result.suite == suite)
+        ]
+        return found[:limit]
+
     async def _append_event(self, event: CanvasEvent) -> None:
         self.event_log.append(event.model_copy(update={"id": len(self.event_log) + 1}))
 
@@ -344,6 +372,7 @@ class MemoryStore(Store):
         self.notes.clear()
         self.inbox.clear()
         self.event_log.clear()
+        self.validation_runs.clear()
 
 
 _store: Store = MemoryStore()

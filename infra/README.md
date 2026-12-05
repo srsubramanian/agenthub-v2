@@ -10,3 +10,25 @@
 - **Bedrock** for models; model IDs come from config, never hardcoded.
 
 IaC is not chosen yet (CDK vs Terraform); add it here when decided.
+
+## Prod validation artifacts (S3)
+
+Screenshots, traces and videos from the Playwright prod suite (`docs/prod-validation.md`). The
+machine that runs the suite never holds AWS credentials: the API signs short-lived presigned URLs
+with its **ECS task role** (default credential chain, no static keys).
+
+- **Bucket**: private, Block Public Access on, default encryption SSE-KMS
+  (`TEAMHUB_VALIDATION_ARTIFACTS_BUCKET`, optional `TEAMHUB_VALIDATION_ARTIFACTS_KMS_KEY_ID`).
+- **Lifecycle**: expire objects under `prod-validation/` after 30 days (retention is still an open
+  decision; 30 is a placeholder).
+- **Bucket policy**: deny requests without TLS (`aws:SecureTransport = false`), and deny
+  `s3:PutObject` without `s3:x-amz-server-side-encryption = aws:kms`. Presigned PUTs from the API
+  always include that header.
+- **API task role** needs only, scoped to `arn:aws:s3:::<bucket>/prod-validation/*`:
+  `s3:PutObject` and `s3:GetObject`, plus `kms:GenerateDataKey` and `kms:Decrypt` on the bucket's
+  key. A presigned URL can do no more than the role that signed it. The worker role needs none.
+- **CORS**: not needed. Uploads come from the reporter (Node), and downloads are a browser
+  redirect from `/v1/validation/artifacts`.
+- **Missed runs**: an EventBridge schedule (for example every 30 minutes) calls
+  `POST /v1/validation/check-missed?team=<team>` so a run that never reported shows up as a card.
+  Expected run times come from `TEAMHUB_VALIDATION_SCHEDULES`.

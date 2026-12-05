@@ -4,6 +4,7 @@ import type { components } from "./generated/schema";
 type S = components["schemas"];
 
 export type Card = S["Card"];
+export type Source = S["Source"];
 export type CardKind = S["CardKind"];
 export type CardAction = S["CardAction"];
 export type Area = S["Area"];

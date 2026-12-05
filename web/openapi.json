@@ -1038,6 +1038,309 @@
           }
         }
       }
+    },
+    "/v1/validation/uploads": {
+      "post": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "Create Upload",
+        "description": "The suite asks where to put its screenshots, traces and report. Each file gets a presigned\nPUT URL, valid for minutes, bound to its key, type, size and encryption. No AWS credentials ever\nreach the machine.",
+        "operationId": "create_upload_v1_validation_uploads_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadGrant"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/validation/artifacts": {
+      "get": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "Open Artifact",
+        "description": "Redirects to a fresh presigned GET (valid for minutes) for a screenshot, trace or report.\nCards link here, never to S3 directly, so a link on a card never expires or leaks.",
+        "operationId": "open_artifact_v1_validation_artifacts_get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "307": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/validation/results": {
+      "post": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "Post Result",
+        "description": "The suite's reporter posts one run. Stored append-only; the run's card is posted or replaced\n(a late result replaces a \"didn't run\" card for the same slot).",
+        "operationId": "post_result_v1_validation_results_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidationResult"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationRun"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/validation/runs": {
+      "get": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "List Runs",
+        "description": "Recent runs, newest first.",
+        "operationId": "list_runs_v1_validation_runs_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "suite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suite"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationRun"
+                  },
+                  "title": "Response List Runs V1 Validation Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/validation/check-missed": {
+      "post": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "Check Missed",
+        "description": "Internal, called on a schedule (EventBridge): posts a \"didn't run\" card for each expected run\nin the last 24 hours that never reported. Idempotent. ``now`` is for replays and tests.",
+        "operationId": "check_missed_v1_validation_check_missed_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "now",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Now"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Card"
+                  },
+                  "title": "Response Check Missed V1 Validation Check Missed Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1252,6 +1555,40 @@
           "label"
         ],
         "title": "AreaInfo"
+      },
+      "ArtifactFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+            "title": "Name"
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "application/zip",
+              "application/json",
+              "video/webm"
+            ],
+            "title": "Content Type"
+          },
+          "size": {
+            "type": "integer",
+            "maximum": 52428800.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "content_type",
+          "size"
+        ],
+        "title": "ArtifactFile",
+        "description": "A file the suite wants to upload: a screenshot, a trace or the zipped report."
       },
       "AskRequest": {
         "properties": {
@@ -1922,7 +2259,8 @@
           "go_no_go",
           "live_window",
           "incident",
-          "info"
+          "info",
+          "validation"
         ],
         "title": "CardKind"
       },
@@ -2304,6 +2642,16 @@
         ],
         "title": "NewNote"
       },
+      "NotRunReason": {
+        "type": "string",
+        "enum": [
+          "login_failed",
+          "machine_error",
+          "missed",
+          "other"
+        ],
+        "title": "NotRunReason"
+      },
       "OnCallSlot": {
         "properties": {
           "role": {
@@ -2399,6 +2747,39 @@
         ],
         "title": "PersonPart",
         "description": "A person by name and role. Hub handle only: no phone numbers or personal emails."
+      },
+      "PresignedUpload": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Short-lived presigned PUT URL"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Headers",
+            "description": "Headers the PUT must send, exactly"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "key",
+          "url",
+          "headers"
+        ],
+        "title": "PresignedUpload"
       },
       "ProgressPart": {
         "properties": {
@@ -3286,6 +3667,71 @@
         "title": "Tone",
         "description": "Meaning, not colour. The web maps tones to colours that also differ in lightness."
       },
+      "UploadGrant": {
+        "properties": {
+          "upload_id": {
+            "type": "string",
+            "title": "Upload Id"
+          },
+          "prefix": {
+            "type": "string",
+            "title": "Prefix"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PresignedUpload"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "upload_id",
+          "prefix",
+          "expires_at",
+          "files"
+        ],
+        "title": "UploadGrant",
+        "description": "Where to put each file. The machine never holds AWS credentials."
+      },
+      "UploadRequest": {
+        "properties": {
+          "team": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Team"
+          },
+          "suite": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Suite"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactFile"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "suite",
+          "files"
+        ],
+        "title": "UploadRequest"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -3325,6 +3771,288 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValidationFailure": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "description": "Test title path"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File",
+            "description": "Spec file, relative"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "First line of the error, scrubbed"
+          },
+          "artifacts": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._/-]{1,300}$"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Artifacts",
+            "description": "S3 keys of screenshots and traces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "ValidationFailure"
+      },
+      "ValidationResult": {
+        "properties": {
+          "team": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Team"
+          },
+          "suite": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Suite",
+            "description": "e.g. prod-validation"
+          },
+          "suite_version": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Suite Version",
+            "description": "Tag or commit"
+          },
+          "environment": {
+            "type": "string",
+            "const": "prod",
+            "title": "Environment",
+            "default": "prod"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ValidationTrigger",
+            "default": "manual"
+          },
+          "release_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Id",
+            "description": "For release runs"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For",
+            "description": "The schedule slot this run answers; the hub matches it if unset"
+          },
+          "machine": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Machine",
+            "description": "Runner label, not a hostname"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "not_run"
+            ],
+            "title": "Outcome",
+            "default": "completed"
+          },
+          "not_run_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotRunReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total",
+            "default": 0
+          },
+          "passed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Passed",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Failed",
+            "default": 0
+          },
+          "flaky": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Flaky",
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Skipped",
+            "default": 0
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationFailure"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Failures"
+          },
+          "report_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^https://"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Url",
+            "description": "Where the HTML report is"
+          },
+          "report_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._/-]{1,300}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Key",
+            "description": "S3 key of the zipped HTML report, from an upload grant"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "suite",
+          "suite_version",
+          "machine",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "ValidationResult",
+        "description": "One run of a validation suite, as the Playwright reporter posts it."
+      },
+      "ValidationRun": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ValidationStatus"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ValidationResult"
+          },
+          "submitted_by": {
+            "type": "string",
+            "title": "Submitted By"
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "status",
+          "result",
+          "submitted_by",
+          "card_id"
+        ],
+        "title": "ValidationRun",
+        "description": "A stored result. Append-only: a re-run is a new row, never an update."
+      },
+      "ValidationStatus": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "flaky",
+          "failed",
+          "not_run"
+        ],
+        "title": "ValidationStatus"
+      },
+      "ValidationTrigger": {
+        "type": "string",
+        "enum": [
+          "schedule",
+          "release",
+          "manual"
+        ],
+        "title": "ValidationTrigger"
       },
       "Visibility": {
         "type": "string",

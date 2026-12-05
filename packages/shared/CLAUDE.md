@@ -13,6 +13,9 @@ Code both processes use: data models, connectors, the audit helper and config. N
   Invalid parts become plain text (the part's own `fallback`, else a neutral line) and are listed in
   `Card.part_issues`; they never reject the card. Cardholder-looking numbers are removed.
 - `queries.py`: approved queries a data part may reference (`data_ref`), and the resolver protocol.
+- `validation.py`: prod validation logic (pure): match a run to its schedule slot, thread ids, the
+  validation card and the "didn't run" card. Its models (`ValidationResult`, `ValidationRun`,
+  `ValidationSchedule`, upload grants) live in `models.py`; `parts.scrub` cleans test output.
 - `demo.py`: made-up cards for one team (`payments-core`) for local runs. Fake data only.
 - `connectors/`: one module per system of record. `base.py` defines read-only protocols;
   `fake.py` holds in-memory fakes for tests and local runs. Real connectors (Jira, CI/CD, change

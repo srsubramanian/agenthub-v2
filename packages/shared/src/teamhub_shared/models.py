@@ -1,14 +1,15 @@
 """Models that cross a process or network boundary. Source of truth for the API contract."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any, Literal
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from teamhub_shared.edits import MAX_REQUEST, EditOp, ReviewAction, Selection
-from teamhub_shared.parts import CardAction, Part, compose_parts, looks_like_pan
+from teamhub_shared.parts import CardAction, Part, compose_parts, looks_like_pan, scrub
 
 __all__ = ["EditOp", "ReviewAction", "Selection"]
 
@@ -37,6 +38,7 @@ class CardKind(StrEnum):
     live_window = "live_window"
     incident = "incident"
     info = "info"
+    validation = "validation"  # a prod validation run, or one that didn't run
 
 
 class Area(StrEnum):
@@ -321,3 +323,199 @@ class CanvasSnapshot(BaseModel):
     )
     notes: list[CardNote] = Field(default_factory=list, description="Recent team notes")
     generated_at: datetime = Field(default_factory=_now)
+
+
+# --- Prod validation (see docs/prod-validation.md) -----------------------------------------------
+
+MAX_FAILURES = 20
+MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
+
+
+def _no_parent_dirs(key: str) -> str:
+    if ".." in key or key.startswith("/"):
+        raise ValueError("artifact key may not contain '..' or start with '/'")
+    return key
+
+
+ArtifactKey = Annotated[
+    str, Field(pattern=r"^[A-Za-z0-9._/-]{1,300}$"), AfterValidator(_no_parent_dirs)
+]
+
+
+class ValidationTrigger(StrEnum):
+    schedule = "schedule"
+    release = "release"
+    manual = "manual"
+
+
+class ValidationStatus(StrEnum):
+    passed = "passed"
+    flaky = "flaky"  # everything passed, some only on retry
+    failed = "failed"
+    not_run = "not_run"
+
+
+class NotRunReason(StrEnum):
+    login_failed = "login_failed"  # most likely the saved session expired and needs a new OTP
+    machine_error = "machine_error"
+    missed = "missed"  # set by the hub: no result arrived for a scheduled run
+    other = "other"
+
+
+class ValidationFailure(BaseModel):
+    title: str = Field(min_length=1, max_length=200, description="Test title path")
+    file: str | None = Field(default=None, max_length=200, description="Spec file, relative")
+    error: str | None = Field(default=None, description="First line of the error, scrubbed")
+    artifacts: list[ArtifactKey] = Field(
+        default_factory=list, max_length=5, description="S3 keys of screenshots and traces"
+    )
+
+    @field_validator("title", "file", "error")
+    @classmethod
+    def _scrub(cls, value: str | None) -> str | None:
+        return None if value is None else scrub(value)
+
+
+class ValidationResult(BaseModel):
+    """One run of a validation suite, as the Playwright reporter posts it."""
+
+    team: str = Field(min_length=1, max_length=64)
+    suite: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$", description="e.g. prod-validation")
+    suite_version: str = Field(min_length=1, max_length=40, description="Tag or commit")
+    environment: Literal["prod"] = "prod"
+    trigger: ValidationTrigger = ValidationTrigger.manual
+    release_id: str | None = Field(default=None, max_length=64, description="For release runs")
+    scheduled_for: datetime | None = Field(
+        default=None, description="The schedule slot this run answers; the hub matches it if unset"
+    )
+    machine: str = Field(min_length=1, max_length=64, description="Runner label, not a hostname")
+    started_at: datetime
+    finished_at: datetime
+    outcome: Literal["completed", "not_run"] = "completed"
+    not_run_reason: NotRunReason | None = None
+    total: int = Field(default=0, ge=0)
+    passed: int = Field(default=0, ge=0)
+    failed: int = Field(default=0, ge=0)
+    flaky: int = Field(default=0, ge=0)
+    skipped: int = Field(default=0, ge=0)
+    failures: list[ValidationFailure] = Field(default_factory=list, max_length=MAX_FAILURES)
+    report_url: str | None = Field(
+        default=None, max_length=500, pattern=r"^https://", description="Where the HTML report is"
+    )
+    report_key: ArtifactKey | None = Field(
+        default=None, description="S3 key of the zipped HTML report, from an upload grant"
+    )
+
+    def artifact_keys(self) -> list[str]:
+        keys = [k for f in self.failures for k in f.artifacts]
+        return ([self.report_key] if self.report_key else []) + keys
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "ValidationResult":
+        if self.finished_at < self.started_at:
+            raise ValueError("finished_at is before started_at")
+        if self.trigger == ValidationTrigger.release and not self.release_id:
+            raise ValueError("a release run needs release_id")
+        if self.outcome == "not_run":
+            if self.not_run_reason is None or self.not_run_reason == NotRunReason.missed:
+                raise ValueError("a run that did not run needs not_run_reason (not 'missed')")
+        elif self.passed + self.failed + self.flaky + self.skipped != self.total:
+            raise ValueError("passed + failed + flaky + skipped must equal total")
+        if self.failed and not self.failures:
+            raise ValueError("failed tests need at least one entry in failures")
+        return self
+
+    @property
+    def status(self) -> ValidationStatus:
+        if self.outcome == "not_run":
+            return ValidationStatus.not_run
+        if self.failed:
+            return ValidationStatus.failed
+        if self.flaky:
+            return ValidationStatus.flaky
+        return ValidationStatus.passed
+
+
+class ValidationRun(BaseModel):
+    """A stored result. Append-only: a re-run is a new row, never an update."""
+
+    id: str = Field(default_factory=lambda: _id("vrun"))
+    thread_id: str
+    status: ValidationStatus
+    result: ValidationResult
+    submitted_by: str
+    card_id: str
+    received_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class ValidationSchedule(BaseModel):
+    """When a suite is expected to run, so the hub can tell when it didn't. Kept in config."""
+
+    team: str
+    suite: str
+    times: list[str] = Field(min_length=1, description="Local times, e.g. ['07:00', '19:00']")
+    timezone: str = "UTC"
+    weekdays_only: bool = True
+    grace_minutes: int = Field(default=60, ge=5, le=720)
+    owner: str | None = Field(default=None, description="Who looks after the suite and machine")
+    machine: str | None = Field(default=None, description="Where it is expected to run")
+
+    @field_validator("times")
+    @classmethod
+    def _hhmm(cls, values: list[str]) -> list[str]:
+        for v in values:
+            time.fromisoformat(v)
+        return values
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, value: str) -> str:
+        ZoneInfo(value)
+        return value
+
+    def slots(self, now: datetime, lookback: timedelta = timedelta(hours=24)) -> list[datetime]:
+        """Slots (UTC) in ``[now - lookback, now]``, oldest first."""
+        tz = ZoneInfo(self.timezone)
+        local_now = now.astimezone(tz)
+        found = []
+        for days_back in range(lookback.days + 2):
+            day: date = local_now.date() - timedelta(days=days_back)
+            if self.weekdays_only and day.weekday() >= 5:
+                continue
+            for t in self.times:
+                slot = datetime.combine(day, time.fromisoformat(t), tz).astimezone(UTC)
+                if now - lookback <= slot <= now:
+                    found.append(slot)
+        return sorted(found)
+
+
+class ArtifactFile(BaseModel):
+    """A file the suite wants to upload: a screenshot, a trace or the zipped report."""
+
+    name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    content_type: Literal[
+        "image/png", "image/jpeg", "application/zip", "application/json", "video/webm"
+    ]
+    size: int = Field(gt=0, le=MAX_ARTIFACT_BYTES)
+
+
+class UploadRequest(BaseModel):
+    team: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9][a-z0-9._-]*$")
+    suite: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")
+    files: list[ArtifactFile] = Field(min_length=1, max_length=50)
+
+
+class PresignedUpload(BaseModel):
+    name: str
+    key: str
+    url: str = Field(description="Short-lived presigned PUT URL")
+    headers: dict[str, str] = Field(description="Headers the PUT must send, exactly")
+
+
+class UploadGrant(BaseModel):
+    """Where to put each file. The machine never holds AWS credentials."""
+
+    upload_id: str
+    prefix: str
+    expires_at: datetime
+    files: list[PresignedUpload]

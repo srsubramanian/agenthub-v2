@@ -21,6 +21,7 @@ from teamhub_shared.models import (
     EditStatus,
     InboxItem,
     OnCallSlot,
+    ValidationRun,
 )
 from teamhub_shared.queries import QueryResolver
 
@@ -263,6 +264,41 @@ class PostgresStore(Store):
                 )
             ).fetchall()
         return [CardNote.model_validate(r) for r in rows]
+
+    # --- prod validation --------------------------------------------------------------------------
+
+    async def add_validation_run(self, run: ValidationRun) -> ValidationRun:
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO validation_runs "
+                "(id, team, suite, thread_id, status, started_at, received_at, doc) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    run.id,
+                    run.result.team,
+                    run.result.suite,
+                    run.thread_id,
+                    run.status.value,
+                    run.result.started_at,
+                    run.received_at,
+                    _doc(run),
+                ),
+            )
+        return run
+
+    async def list_validation_runs(
+        self, team: str, suite: str | None = None, limit: int = 50
+    ) -> list[ValidationRun]:
+        sql = "SELECT doc FROM validation_runs WHERE team = %s"
+        args: list = [team]
+        if suite is not None:
+            sql += " AND suite = %s"
+            args.append(suite)
+        sql += " ORDER BY received_at DESC LIMIT %s"
+        args.append(limit)
+        async with self.pool.connection() as conn:
+            rows = await (await conn.execute(sql, args)).fetchall()
+        return [ValidationRun.model_validate(r["doc"]) for r in rows]
 
     # --- inbox ------------------------------------------------------------------------------------
 

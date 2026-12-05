@@ -1748,11 +1748,13 @@ dependencies = [
 
 [package.optional-dependencies]
 aws = [
+    { name = "boto3" },
     { name = "langchain-aws" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "boto3", marker = "extra == 'aws'", specifier = ">=1.35" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "langchain-aws", marker = "extra == 'aws'", specifier = ">=1.0" },
     { name = "langgraph", specifier = ">=1.2" },

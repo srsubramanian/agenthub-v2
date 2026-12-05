@@ -43,7 +43,7 @@ the runner is still needed for this suite at all (section 8).
  hub runner on machine ──► confirm (laptop) or auto-run (dedicated machine, pre-approved)
         │  verify suite version + digest, fetch secrets, run npx playwright test
         ▼
- RunResult (summary JSON)  +  artifacts (screenshots, traces) via upload URLs
+ RunResult (summary JSON)  +  artifacts to S3 via presigned upload URLs
         │
         ▼
  card: "Prod validation for R-2026.12.3: 47 of 48 passed"  +  audit.record
@@ -157,18 +157,25 @@ email OTP stays, with the two stages above.
 
 ## 6. Results, screenshots and traces on the canvas
 
-- The runner parses Playwright's JSON report into a `ValidationSummary`: suite version, total,
-  passed, failed, flaky, skipped, duration, and for each failure the test title, file, error message
-  (redacted) and artifact keys.
-- Artifacts (screenshots on failure, traces on failure, the HTML report as a zip) upload to hub
-  storage through short-lived upload URLs that the API issues for that run id. Where the files are
-  stored and for how long (for example 30 days) is an open decision, because it depends on why the
-  suite can't run in AWS.
-- The card shows the summary as one line, a status chip (passed, failed, flaky, didn't run), the
-  failed tests with screenshot thumbnails, and an "Open trace" action. A trace opens with
-  `npx playwright show-trace <url>` locally, or through a deep link to a hub-hosted trace viewer.
-- A failure on a release thread raises the card's urgency and tells the Release agent, which can
-  propose a hold or rollback. That proposal is a Review, as always.
+- The suite's Playwright reporter (`tools/playwright-reporter/`) builds a `ValidationResult`: suite
+  version, total, passed, failed, flaky, skipped, start and end, and for each failure the test
+  title, file, first error line and artifact keys. The hub scrubs error text again (secrets, emails,
+  card numbers) before storing it.
+- **Artifacts live in S3** (decided 2026-12-05). The reporter asks the API for an upload grant
+  (`POST /v1/validation/uploads`), and the API signs one presigned PUT URL per file with its **ECS
+  task role**, valid for 15 minutes and bound to the key, content type, size and SSE-KMS
+  encryption. The machine PUTs each file straight to S3 and never holds AWS credentials.
+- Postgres stores only the summary and the S3 keys (`validation_runs`, append-only). Keys are
+  checked against the team and suite prefix, so a run can't point at someone else's files.
+- The bucket is private, encrypted with SSE-KMS, and expires objects after a set retention
+  (30 days as a placeholder). Bucket policy and IAM are in `infra/README.md`.
+- The card shows the summary as one line, the failed tests with their first error line, and links
+  to each screenshot and trace. A link goes to `/v1/validation/artifacts?key=...`, which checks the
+  key, records the access in audit and redirects to a fresh presigned GET valid for 5 minutes, so a
+  link on a card never expires and never exposes a long-lived URL. A trace opens with
+  `npx playwright show-trace <file>` or trace.playwright.dev.
+- A failure on a release thread raises the card's urgency (85) and joins the release's thread. A
+  Release agent proposal to hold or roll back is a Review, as always (not built yet).
 
 ## 7. Audit
 
@@ -217,8 +224,9 @@ OTP", and a person refreshes the session by running the login step once at that 
 
 ## Iteration slices
 
-1. `ValidationSummary` model, `POST /validation-results` ingest, validation card, missed-run alert.
-   In the suite: the `login` setup project with session reuse.
+1. **Built** (2026-12-05): `ValidationResult` model, `POST /v1/validation/results`, S3 upload
+   grants and artifact links, validation card, "didn't run" cards from `check-missed`, and the
+   Playwright reporter. In the suite: the `login` setup project with session reuse.
 2. Scheduled job on a dedicated machine posting to the ingest endpoint (stopgap).
 3. With the hub runner: `prod-validation` skill manifest, signed bundles, card button and Release
    agent trigger, runner pool and TTL queue.
@@ -235,4 +243,4 @@ OTP", and a person refreshes the session by running the login step once at that 
 - Which vault holds the test-account secrets.
 - Whether any tests write to prod, and who approves those runs.
 - Which machine is the dedicated runner, and who owns it.
-- Schedule times, TTLs and artifact retention.
+- Schedule times, TTLs and how long S3 keeps artifacts (30 days is a placeholder).

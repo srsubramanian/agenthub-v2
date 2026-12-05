@@ -262,6 +262,25 @@ def looks_like_pan(text: str) -> bool:
     return False
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_SECRETS = re.compile(
+    r"(?i)(bearer\s+|(?:token|password|passwd|secret|api[_-]?key|otp|code)\s*[=:]\s*)\S+"
+)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_LONG_DIGITS = re.compile(r"\d[\d -]{11,}\d")
+
+
+def scrub(text: str, limit: int = MAX_TEXT) -> str:
+    """Make test output safe for a card: no colour codes, secrets, emails or card numbers."""
+    text = _ANSI.sub("", text)
+    text = _SECRETS.sub(lambda m: m.group(1) + "[redacted]", text)
+    text = _EMAIL.sub("[email]", text)
+    if looks_like_pan(text):
+        text = _LONG_DIGITS.sub("[number]", text)
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def _strings(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value]
