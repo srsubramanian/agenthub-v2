@@ -1,0 +1,35 @@
+"""Read-only connector protocols. No method here may change external state."""
+
+from datetime import datetime
+from typing import Any, Protocol
+
+from pydantic import BaseModel
+
+
+class ChangeTicket(BaseModel):
+    id: str
+    team: str
+    title: str
+    status: str
+    window_start: datetime
+    window_end: datetime
+    approver: str | None = None
+
+
+class PipelineRun(BaseModel):
+    id: str
+    team: str
+    status: str  # passed | failed | running
+    finished_at: datetime | None = None
+
+
+class ChangeSource(Protocol):
+    def upcoming_changes(self, team: str, hours: int = 24) -> list[ChangeTicket]: ...
+
+
+class PipelineSource(Protocol):
+    def recent_runs(self, team: str, hours: int = 24) -> list[PipelineRun]: ...
+
+
+class AlertSource(Protocol):
+    def open_alerts(self, team: str) -> list[dict[str, Any]]: ...

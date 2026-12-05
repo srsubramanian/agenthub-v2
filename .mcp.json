@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "jira": {
+      "type": "sse",
+      "url": "${JIRA_MCP_URL:-https://mcp.atlassian.com/v1/sse}"
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PAT}"
+      }
+    },
+    "snowflake": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["snowflake-labs-mcp", "--service-config-file", "infra/snowflake-mcp.yaml"],
+      "env": {
+        "SNOWFLAKE_ACCOUNT": "${SNOWFLAKE_ACCOUNT}",
+        "SNOWFLAKE_USER": "${SNOWFLAKE_USER}",
+        "SNOWFLAKE_ROLE": "${SNOWFLAKE_ROLE:-TEAMHUB_READONLY}",
+        "SNOWFLAKE_WAREHOUSE": "${SNOWFLAKE_WAREHOUSE}",
+        "SNOWFLAKE_PRIVATE_KEY_FILE": "${SNOWFLAKE_PRIVATE_KEY_FILE}"
+      }
+    },
+    "teamhub": {
+      "type": "http",
+      "url": "${TEAMHUB_MCP_URL:-http://localhost:8000/mcp/}"
+    }
+  }
+}

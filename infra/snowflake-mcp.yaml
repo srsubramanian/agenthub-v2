@@ -1,0 +1,21 @@
+# Keys follow the Snowflake-Labs/mcp README; verify against the version you install.
+# Snowflake MCP service config. Read-only: query only, no DDL/DML.
+# The role in SNOWFLAKE_ROLE must itself be read-only; this file is a second guard, not the first.
+other_services:
+  object_manager: false
+  query_manager: true
+  semantic_manager: false
+sql_statement_permissions:
+  - Select: true
+  - Describe: true
+  - Use: true
+  - Command: false
+  - Create: false
+  - Delete: false
+  - Drop: false
+  - Insert: false
+  - Merge: false
+  - Update: false
+  - Alter: false
+  - TruncateTable: false
+  - Unknown: false

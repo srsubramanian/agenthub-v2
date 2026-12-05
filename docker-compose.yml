@@ -1,0 +1,16 @@
+# Local stand-ins for Aurora PostgreSQL and OpenSearch. Not for production.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: teamhub
+      POSTGRES_PASSWORD: teamhub
+      POSTGRES_DB: teamhub
+    ports: ["5432:5432"]
+  opensearch:
+    image: opensearchproject/opensearch:2
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: "Local-dev-only-1"
+    ports: ["9200:9200"]

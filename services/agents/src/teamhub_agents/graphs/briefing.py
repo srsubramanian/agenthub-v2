@@ -1,0 +1,69 @@
+"""Briefing agent: morning overnight-plus-today view for one team. Read-only, cards only."""
+
+from typing import Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from teamhub_shared import audit
+from teamhub_shared.connectors.fake import FakeSystems
+from teamhub_shared.models import AgentName, Card, CardKind, Source
+
+AGENT = AgentName.briefing
+
+
+class BriefingState(TypedDict, total=False):
+    team: str
+    thread_id: str
+    facts: dict[str, Any]
+    cards: list[Card]
+
+
+def build_graph(systems: FakeSystems):
+    def gather(state: BriefingState) -> BriefingState:
+        team = state["team"]
+        facts = {
+            "changes": systems.upcoming_changes(team, hours=24),
+            "failed_runs": [r for r in systems.recent_runs(team) if r.status == "failed"],
+            "alerts": systems.open_alerts(team),
+        }
+        audit.record(
+            AGENT,
+            "read",
+            state["thread_id"],
+            {k: len(v) for k, v in facts.items()},
+        )
+        return {"facts": facts}
+
+    def decide(state: BriefingState) -> BriefingState:
+        f = state["facts"]
+        n_changes, n_failed, n_alerts = len(f["changes"]), len(f["failed_runs"]), len(f["alerts"])
+        urgency = min(100, 20 + 15 * n_failed + 25 * n_alerts + 5 * n_changes)
+        if n_alerts:
+            why = f"{n_alerts} open alert(s) since yesterday"
+        elif n_failed:
+            why = f"{n_failed} failed pipeline run(s) overnight"
+        else:
+            why = "Daily 08:00 briefing"
+        card = Card(
+            team=state["team"],
+            agent=AGENT,
+            thread_id=state["thread_id"],
+            kind=CardKind.briefing,
+            title=f"Today: {n_changes} change(s), {n_failed} failed run(s), {n_alerts} alert(s)",
+            why=why,
+            urgency=urgency,
+            body={"changes": [c.model_dump(mode="json") for c in f["changes"]]},
+            sources=[Source(system="change", ref=c.id) for c in f["changes"]]
+            + [Source(system="ci", ref=r.id) for r in f["failed_runs"]],
+        )
+        audit.record(
+            AGENT, "conclude", state["thread_id"], {"card": card.title, "urgency": urgency}
+        )
+        return {"cards": [card]}
+
+    g = StateGraph(BriefingState)
+    g.add_node("gather", gather)
+    g.add_node("decide", decide)
+    g.add_edge(START, "gather")
+    g.add_edge("gather", "decide")
+    g.add_edge("decide", END)
+    return g

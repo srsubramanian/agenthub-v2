@@ -1,0 +1,8 @@
+agent: briefing
+scenarios:
+  - name: quiet day
+    fixtures: {changes: [], runs: [], alerts: []}
+    expect: {kind: briefing, urgency: [0, 40], why_contains: "Daily 08:00 briefing"}
+  - name: failed overnight run
+    fixtures: {runs: [{id: run-1, status: failed}]}
+    expect: {kind: briefing, urgency: [30, 70], why_contains: "failed pipeline"}
