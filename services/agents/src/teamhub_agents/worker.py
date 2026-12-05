@@ -29,13 +29,14 @@ from teamhub_shared.events import EVENT_SOURCE, from_eventbridge
 from teamhub_shared.llm import make_llm
 from teamhub_shared.models import AgentName, AgentReview, HubEvent, ReviewRequest
 
+from teamhub_agents.context import context_for
 from teamhub_agents.dispatch import Dispatcher
 from teamhub_agents.ledger import MemoryWakeLedger, PostgresWakeLedger, WakeLedger
 from teamhub_agents.outbox import ApiOutbox, MemoryOutbox, Outbox
 from teamhub_agents.registry import REGISTRY
 from teamhub_agents.sources import ApiPullSource, EventSource, SqsSource
 from teamhub_agents.spec import check_specs
-from teamhub_agents.specs import SPECS
+from teamhub_agents.specs import BY_NAME, SPECS
 from teamhub_agents.triggers import thread_id_for
 
 log = logging.getLogger("teamhub_agents.worker")
@@ -132,7 +133,8 @@ def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     config = {"configurable": {"thread_id": thread_id}}
     with persistence() as checkpointer:
         load_specs()
-        graph = REGISTRY[agent](systems, llm).compile(checkpointer=checkpointer)
+        ctx = context_for(BY_NAME[agent], systems, team, llm)
+        graph = REGISTRY[agent](ctx).compile(checkpointer=checkpointer)
         return graph.invoke({"team": team, "thread_id": thread_id}, config)
 
 

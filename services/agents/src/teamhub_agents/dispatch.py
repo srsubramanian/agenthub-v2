@@ -17,7 +17,6 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 from teamhub_shared import audit
-from teamhub_shared.connectors.fake import FakeSystems
 from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import (
     AgentName,
@@ -28,6 +27,7 @@ from teamhub_shared.models import (
     ReviewRequest,
 )
 
+from teamhub_agents.context import context_for
 from teamhub_agents.ledger import WakeLedger
 from teamhub_agents.outbox import Outbox
 from teamhub_agents.registry import REGISTRY
@@ -53,7 +53,7 @@ class Dispatcher:
     def __init__(
         self,
         *,
-        systems_for: Callable[[str], FakeSystems],
+        systems_for: Callable[[str], Any],
         checkpointer: BaseCheckpointSaver,
         ledger: WakeLedger,
         outbox: Outbox,
@@ -74,9 +74,8 @@ class Dispatcher:
         key = (agent, team)
         if key not in self._graphs:
             builder = self.registry[agent]
-            self._graphs[key] = builder(self.systems_for(team), self.llm).compile(
-                checkpointer=self.checkpointer
-            )
+            ctx = context_for(self.specs[agent], self.systems_for(team), team, self.llm)
+            self._graphs[key] = builder(ctx).compile(checkpointer=self.checkpointer)
         return self._graphs[key]
 
     def handle(self, event: HubEvent) -> list[WakeResult]:

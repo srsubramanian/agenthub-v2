@@ -4,10 +4,9 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from teamhub_shared import audit
-from teamhub_shared.connectors.fake import FakeSystems
-from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import AgentName, Card, CardKind, Source
 
+from teamhub_agents.context import AgentContext
 from teamhub_agents.wording import reword
 
 AGENT = AgentName.briefing
@@ -20,13 +19,16 @@ class BriefingState(TypedDict, total=False):
     cards: list[Card]
 
 
-def build_graph(systems: FakeSystems, llm: ClaudeJSON | None = None):
+def build_graph(ctx: AgentContext):
+    llm = ctx.llm
+
     def gather(state: BriefingState) -> BriefingState:
-        team = state["team"]
+        thread = state["thread_id"]
+        runs = ctx.tools.call("ci.recent_runs", thread).items
         facts = {
-            "changes": systems.upcoming_changes(team, hours=24),
-            "failed_runs": [r for r in systems.recent_runs(team) if r.status == "failed"],
-            "alerts": systems.open_alerts(team),
+            "changes": ctx.tools.call("change.upcoming", thread, hours=24).items,
+            "failed_runs": [r for r in runs if r.status == "failed"],
+            "alerts": ctx.tools.call("alerts.open", thread).items,
         }
         audit.record(
             AGENT,
@@ -56,7 +58,8 @@ def build_graph(systems: FakeSystems, llm: ClaudeJSON | None = None):
             urgency=urgency,
             body={"changes": [c.model_dump(mode="json") for c in f["changes"]]},
             sources=[Source(system="change", ref=c.id) for c in f["changes"]]
-            + [Source(system="ci", ref=r.id) for r in f["failed_runs"]],
+            + [Source(system="ci", ref=r.id) for r in f["failed_runs"]]
+            + [Source(system="alerts", ref=a.id) for a in f["alerts"]],
         )
         audit.record(
             AGENT, "conclude", state["thread_id"], {"card": card.title, "urgency": urgency}

@@ -9,7 +9,7 @@ one is always a diff in one reviewed file. Design: ``docs/specialist-agents.md``
 import hashlib
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -23,6 +23,7 @@ from teamhub_shared.models import (
     HubEvent,
     ReviewRequest,
 )
+from teamhub_shared.tools import CATALOG, ToolSpec  # noqa: E402
 
 PACKAGE = Path(__file__).parent
 EVALS = PACKAGE.parents[1] / "evals"
@@ -59,11 +60,11 @@ class AgentSpec:
     version: str  # bump when rules, prompt or permissions change; stamped on audit records
     status: Status  # off: routed wakes are audited as wake.skipped
     thread_kind: str  # what one thread is about: change, alert, incident, run, briefing
-    build: Callable[..., Any] | None = None  # build_graph(systems, llm) -> StateGraph
+    build: Callable[..., Any] | None = None  # build_graph(ctx: AgentContext) -> StateGraph
     owner: str | None = None  # hub user who answers for this agent; None = the default approver
     routes: tuple[Route, ...] = ()
     schedules: tuple[str, ...] = ()  # EventBridge cron or rate expressions (UTC)
-    tools: tuple[str, ...] = ()  # hub tool names it may call (tool gateway, not built yet)
+    tools: tuple[str, ...] = ()  # hub tool names it may call (teamhub_shared.tools.CATALOG)
     asks: tuple[str, ...] = ()  # question types it may ask other agents (not built yet)
     answers: tuple[str, ...] = ()  # question types it answers (not built yet)
     emits: tuple[EventType, ...] = ()  # hub events its rules may emit (not built yet)
@@ -122,9 +123,12 @@ def _scenarios(path: Path) -> int:
     return len(re.findall(r"^\s*- name:", path.read_text(), flags=re.MULTILINE))
 
 
-def check_specs(specs: Iterable[AgentSpec]) -> list[str]:
+def check_specs(
+    specs: Iterable[AgentSpec], catalog: Mapping[str, ToolSpec] | None = None
+) -> list[str]:
     """Every way the specs break the contract. Empty means good; CI and the worker both check."""
     specs = list(specs)
+    catalog = CATALOG if catalog is None else catalog
     agents = {a.value for a in AgentName}
     problems: list[str] = []
 
@@ -149,6 +153,11 @@ def check_specs(specs: Iterable[AgentSpec]) -> list[str]:
                 bad(s, "an orchestrator emits no events")
             if s.answers:
                 bad(s, "an orchestrator answers no questions")
+        for tool in s.tools:
+            if tool not in catalog:
+                bad(s, f"tool {tool!r} is not in the catalog")
+            elif not catalog[tool].read_only:
+                bad(s, f"tool {tool!r} is not read-only")
         if s.investigate_tools and not s.investigate:
             bad(s, "investigate_tools set while investigate is off")
         if not set(s.investigate_tools) <= set(s.tools):

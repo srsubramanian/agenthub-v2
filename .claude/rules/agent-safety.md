@@ -6,7 +6,8 @@ paths:
 ---
 # Agent safety rules (non-negotiable)
 
-- **Read-only by default.** Connectors expose read methods only. A method that changes external state
+- **Read-only by default.** Agents read only through the tool gateway (`teamhub_shared.tools`),
+  with the tool names their spec lists. Connectors expose read methods only. A method that changes external state
   (send, post, page, hold release, rollback, transition ticket) must not exist on a connector used by
   an agent node directly.
 - **State changes go through a Review.** The agent drafts the action, calls LangGraph `interrupt()`

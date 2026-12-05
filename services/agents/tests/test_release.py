@@ -2,17 +2,21 @@ from datetime import UTC, datetime, timedelta
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
+from teamhub_agents.context import context_for
 from teamhub_agents.graphs import release
+from teamhub_agents.specs import BY_NAME
 from teamhub_shared import sample_events
 from teamhub_shared.connectors.fake import demo_systems
-from teamhub_shared.models import CardKind, ReviewDecision
+from teamhub_shared.models import AgentName, CardKind, ReviewDecision
 
 CFG = {"configurable": {"thread_id": "CHG-1042"}}
 START = {"team": "payments-core", "thread_id": "CHG-1042"}
 
 
 def _graph():
-    return release.build_graph(demo_systems()).compile(checkpointer=InMemorySaver())
+    return release.build_graph(context_for(BY_NAME[AgentName.release], demo_systems())).compile(
+        checkpointer=InMemorySaver()
+    )
 
 
 def _gates(card) -> dict[str, str]:

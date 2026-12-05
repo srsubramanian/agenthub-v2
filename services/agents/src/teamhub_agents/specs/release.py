@@ -36,6 +36,7 @@ SPEC = AgentSpec(
         ),
     ),
     schedules=("rate(1 hour)",),  # release days only; filtered in worker
+    tools=("change.upcoming", "ci.recent_runs"),
     card_kinds=(CardKind.release_slipping, CardKind.go_no_go, CardKind.live_window),
     areas=(Area.changes,),
     reviews=(ReviewRule("hold_release", "the change's approver, else the default approver"),),

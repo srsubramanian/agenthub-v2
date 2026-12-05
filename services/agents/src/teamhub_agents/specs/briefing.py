@@ -14,6 +14,7 @@ SPEC = AgentSpec(
     build=briefing.build_graph,
     # Local 08:00 and 17:00 on weekdays; set the time zone in infra.
     schedules=("cron(0 8 ? * MON-FRI *)", "cron(0 17 ? * MON-FRI *)"),
+    tools=("change.upcoming", "ci.recent_runs", "alerts.open"),
     card_kinds=(CardKind.briefing,),
     areas=(None,),  # the briefing sits above the areas
     prompt="card_wording.md",

@@ -97,6 +97,8 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
 | `trigger.received` | the agent | a wake started; detail has the event key, type and route |
 | `wake.duplicate`, `wake.skipped`, `wake.failed`, `event.unrouted` | `event-router` | a wake did not run |
 | `read`, `conclude`, `propose` | the agent | as before |
+| `tool.call` | the agent | every read through the tool gateway: tool, arguments, result digest, source ids |
+| `tool.refused`, `tool.failed`, `tool.redacted` | `tool-gateway` | not on the allowlist or bad arguments; the system did not answer; sensitive text removed |
 | `spec.loaded` | `worker` | at start: each agent's version, status and permissions digest |
 | `spec.refused` | `event-router` | a run's card or review was outside the agent's spec; nothing was posted |
 | `review.requested`, `review.withdrawn`, `review.<decision>` | agent or reviewer | review lifecycle |
