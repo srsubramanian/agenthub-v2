@@ -16,6 +16,9 @@ Code both processes use: data models, connectors, the audit helper and config. N
 - `validation.py`: prod validation logic (pure): match a run to its schedule slot, thread ids, the
   validation card and the "didn't run" card. Its models (`ValidationResult`, `ValidationRun`,
   `ValidationSchedule`, upload grants) live in `models.py`; `parts.scrub` cleans test output.
+- Event layer (`docs/event-layer.md`): `HubEvent`, `EventType` and the typed event data live in
+  `models.py`; `events.py` has the buses (EventBridge, memory) and the EventBridge envelope helpers;
+  `sample_events.py` builds made-up events and is the `make event` CLI.
 - `demo.py`: made-up cards for one team (`payments-core`) for local runs. Fake data only.
 - `connectors/`: one module per system of record. `base.py` defines read-only protocols;
   `fake.py` holds in-memory fakes for tests and local runs. Real connectors (Jira, CI/CD, change

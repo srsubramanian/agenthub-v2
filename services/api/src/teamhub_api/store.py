@@ -13,6 +13,7 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 
 from fastapi import WebSocket
+from teamhub_shared.events import HubEvent
 from teamhub_shared.models import (
     CanvasEdit,
     CanvasEvent,
@@ -43,6 +44,8 @@ class Store(ABC):
         # Production: a resolver over a read-only cache the agent workers fill. The API itself holds
         # no credentials for systems of record.
         self.resolver: QueryResolver = resolver or FakeQueryResolver()
+        # Set when a new hub event is stored, so a local worker's long poll returns at once.
+        self.new_events = asyncio.Event()
 
     # --- cards ------------------------------------------------------------------------------------
 
@@ -96,8 +99,22 @@ class Store(ABC):
         return saved
 
     async def upsert_card(self, card: Card) -> Card:
-        """An agent posts or refreshes a card."""
+        """An agent posts or refreshes a card.
+
+        One card per agent per thread: a card for a thread that already has one from the same agent
+        becomes a new version of that card (same id, pin and hidden state kept), so an event that
+        wakes an agent updates its card in place instead of adding another.
+        """
+        existing = await self.find_agent_card(card.team, card.agent, card.thread_id)
+        if existing is not None and existing.id != card.id:
+            card = card.model_copy(
+                update={"id": existing.id, "pinned": existing.pinned, "hidden": existing.hidden}
+            )
         return await self.save_card(card, author=str(card.agent), change="agent.upsert")
+
+    async def find_agent_card(self, team: str, agent: str, thread_id: str) -> Card | None:
+        cards = await self.list_cards(team, include_expired=True, include_hidden=True)
+        return next((c for c in cards if c.agent == agent and c.thread_id == thread_id), None)
 
     @abstractmethod
     async def card_versions(self, card_id: str) -> list[CardVersion]: ...
@@ -245,6 +262,16 @@ class Store(ABC):
     @abstractmethod
     async def list_inbox(self, person: str) -> list[InboxItem]: ...
 
+    async def notify_review(self, team: str, change: str, item: InboxItem) -> None:
+        """Log a review request or withdrawal and tell live clients, so inboxes refresh."""
+        payload = {"inbox_id": item.id, "thread_id": item.thread_id, "person": item.person}
+        await self.emit(
+            CanvasEvent(
+                team=team, type=change, actor=str(item.agent), subject_id=item.id, payload=payload
+            ),
+            live_payload=payload,
+        )
+
     # --- prod validation --------------------------------------------------------------------------
 
     @abstractmethod
@@ -256,6 +283,24 @@ class Store(ABC):
         self, team: str, suite: str | None = None, limit: int = 50
     ) -> list[ValidationRun]:
         """Newest first (by when the hub received them)."""
+
+    # --- hub events (event layer) -----------------------------------------------------------------
+
+    @abstractmethod
+    async def add_hub_event(self, event: HubEvent, *, delivered: bool) -> bool:
+        """Store the event once per key. False when the key was already stored (a replay)."""
+
+    @abstractmethod
+    async def forget_hub_event(self, key: str) -> None:
+        """Drop an event the bus refused, so the source's retry is not taken for a replay."""
+
+    @abstractmethod
+    async def claim_hub_events(self, limit: int = 20) -> list[HubEvent]:
+        """Local bus: undelivered events, oldest first, marked delivered as they are returned."""
+
+    @abstractmethod
+    async def list_hub_events(self, team: str, limit: int = 50) -> list[HubEvent]:
+        """Newest first."""
 
     # --- history ----------------------------------------------------------------------------------
 
@@ -272,6 +317,20 @@ class Store(ABC):
         if live_payload is not None:
             payload = {"team": event.team} | live_payload
             await self.broadcast(LiveEvent(type=event.type, payload=payload, at=event.at))
+
+    async def broadcast_hub_event(self, event: HubEvent) -> None:
+        """Log that a system event arrived and tell live canvases (``hub_event.received``)."""
+        payload = {"key": event.key, "type": event.type.value, "ref": event.ref}
+        await self.emit(
+            CanvasEvent(
+                team=event.team,
+                type="hub_event.received",
+                actor=event.source,
+                subject_id=event.ref,
+                payload=payload,
+            ),
+            live_payload=payload,
+        )
 
     async def broadcast(self, event: LiveEvent) -> None:
         dead = []
@@ -303,6 +362,7 @@ class MemoryStore(Store):
         self.event_log: list[CanvasEvent] = []
         self.validation_runs: list[ValidationRun] = []
         self.workstreams: dict[tuple[str, str], tuple[int, Workstream]] = {}
+        self.hub_events: dict[str, tuple[HubEvent, bool]] = {}  # key -> (event, delivered)
         self._lock = asyncio.Lock()
 
     async def list_cards(
@@ -422,6 +482,24 @@ class MemoryStore(Store):
         ]
         return found[:limit]
 
+    async def add_hub_event(self, event: HubEvent, *, delivered: bool) -> bool:
+        if event.key in self.hub_events:
+            return False
+        self.hub_events[event.key] = (event, delivered)
+        return True
+
+    async def forget_hub_event(self, key: str) -> None:
+        self.hub_events.pop(key, None)
+
+    async def claim_hub_events(self, limit: int = 20) -> list[HubEvent]:
+        claimed = [e for e, delivered in self.hub_events.values() if not delivered][:limit]
+        for e in claimed:
+            self.hub_events[e.key] = (e, True)
+        return claimed
+
+    async def list_hub_events(self, team: str, limit: int = 50) -> list[HubEvent]:
+        return [e for e, _ in reversed(self.hub_events.values()) if e.team == team][:limit]
+
     async def _append_event(self, event: CanvasEvent) -> None:
         self.event_log.append(event.model_copy(update={"id": len(self.event_log) + 1}))
 
@@ -439,6 +517,7 @@ class MemoryStore(Store):
         self.event_log.clear()
         self.validation_runs.clear()
         self.workstreams.clear()
+        self.hub_events.clear()
 
 
 _store: Store = MemoryStore()

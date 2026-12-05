@@ -33,10 +33,21 @@ async def test_health(client):
 
 
 async def test_cards_sorted_by_urgency(client):
-    await client.post("/v1/cards", json=CARD | {"urgency": 30, "title": "low"})
-    await client.post("/v1/cards", json=CARD | {"urgency": 90, "title": "high"})
+    await client.post("/v1/cards", json=CARD | {"urgency": 30, "title": "low", "thread_id": "A-1"})
+    await client.post("/v1/cards", json=CARD | {"urgency": 90, "title": "high", "thread_id": "B-2"})
     titles = [c["title"] for c in (await client.get("/v1/cards")).json()]
     assert titles == ["high", "low"]
+
+
+async def test_agent_card_for_same_thread_updates_in_place(client):
+    """One card per agent per thread: a newer run's card is a new version, not a second card."""
+    first = (await client.post("/v1/cards", json=CARD | {"title": "on track"})).json()
+    await client.post(f"/v1/cards/{first['id']}/pin", headers={"X-Teamhub-User": "sam"})
+    again = (await client.post("/v1/cards", json=CARD | {"title": "at risk"})).json()
+    assert again["id"] == first["id"]
+    assert again["version"] == 3  # post, pin, post
+    assert again["pinned"] is True
+    assert [c["title"] for c in (await client.get("/v1/cards")).json()] == ["at risk"]
 
 
 async def test_card_without_why_is_rejected(client):

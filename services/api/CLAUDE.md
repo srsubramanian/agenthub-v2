@@ -14,8 +14,15 @@ systems of record; those belong to the agent workers.
   claims an unowned one (`/claim`, at once; the lead in `TEAMHUB_TEAM_LEADS` gets an inbox notice
   and can `/release` it). Sharing an edit to a card in someone else's workstream is refused (403).
 - `routes/parts.py`: `/v1/catalog/parts` and `/v1/catalog/queries`, so agents can learn the catalog.
-- `routes/reviews.py`: `/v1/reviews/{thread_id}/decision`: records a `ReviewDecision` and resumes the
-  paused agent run (resume wiring lands with the Postgres checkpointer).
+- `routes/reviews.py`: `/v1/reviews/{thread_id}/decision`: only the named approver decides. Assistant
+  reviews resume in the API; agent reviews go back to the worker as a `ReviewDecided` event.
+  Internal: `PUT|DELETE /v1/reviews/{thread_id}/request` (worker asks for or withdraws a review; one
+  open review per thread, a different draft supersedes).
+- `routes/events.py` + `events.py`: the event layer's front door (`docs/event-layer.md`).
+  `POST /v1/events` stores each `HubEvent` once by key, audits and publishes (local queue or
+  EventBridge); `GET /v1/events/pull` is the local worker queue (env=local only).
+- `POST /v1/cards` from an agent updates that agent's existing card for the thread (one card per
+  agent per thread).
 - `routes/teams.py` also has `POST /v1/teams/{team}/ask` (chat bar and click-and-ask) and
   `GET /v1/teams/{team}/events` (append-only canvas history).
 - `routes/edits.py`: `/v1/edits/{id}/keep|share|discard|undo`. Logic in `editing.py`: edits start

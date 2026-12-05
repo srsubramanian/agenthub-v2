@@ -3,8 +3,13 @@
 - **One image, two ECS services**: `api` (always on, behind the ALB) and `worker` (long-running,
   retries, its own IAM role with read access to pipelines, tickets, Snowflake and observability).
   The API task role never gets those read permissions.
-- **EventBridge** rules and schedules start agent runs (ticket updated, pipeline event, alert fired,
-  08:00 briefing). Each rule targets the worker with `--agent <name> --thread-id <release/incident id>`.
+- **Event layer** (`docs/event-layer.md`): one EventBridge bus `teamhub`. The API publishes
+  normalised events to it (source `teamhub.events`, detail-type = event type). One rule per route
+  in `teamhub_agents.routing.event_patterns()` targets one SQS queue (with a dead-letter queue after
+  5 receives); the worker service runs `worker --listen` and reads it
+  (`TEAMHUB_EVENTS_QUEUE_URL`). API task role: `events:PutEvents` on the bus only. Worker task role:
+  `sqs:ReceiveMessage`, `sqs:DeleteMessage` on the queue. Schedules (08:00 briefing, hourly release
+  check) stay in EventBridge Scheduler and start `worker --agent <name> --team <team>`.
 - **Aurora PostgreSQL**: cards, inbox items, LangGraph checkpoints, Postgres Store (long-term memory),
   audit log. **OpenSearch**: search over the brain.
 - **Bedrock** for models (`AnthropicBedrockMantle`, `TEAMHUB_BEDROCK_MODEL_ID`); model IDs come from

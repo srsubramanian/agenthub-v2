@@ -14,6 +14,7 @@ class ChangeTicket(BaseModel):
     window_start: datetime
     window_end: datetime
     approver: str | None = None
+    branch: str = "main"  # the branch this change ships from
 
 
 class PipelineRun(BaseModel):
@@ -21,6 +22,7 @@ class PipelineRun(BaseModel):
     team: str
     status: str  # passed | failed | running
     finished_at: datetime | None = None
+    branch: str | None = None
 
 
 class ChangeSource(Protocol):
