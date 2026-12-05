@@ -50,7 +50,7 @@ def decided(
     raw_id: str = "inbox_1:decision",
     *,
     draft: dict | None = None,
-    reviewer: str = "priya.n",
+    reviewer: str = "dana.k",  # the release manager (tests/conftest.py)
     source: str = "hub",
 ) -> HubEvent:
     return HubEvent.model_validate(
@@ -114,7 +114,7 @@ def test_build_failed_updates_card_and_drafts_a_hold(dispatcher, outbox, sink):
     assert card.thread_id == "CHG-1042" and card.urgency >= 80
     assert "run-905" in card.why
     review = outbox.reviews["CHG-1042"]
-    assert review.request.action == "hold_release" and review.request.approver == "priya.n"
+    assert review.request.action == "hold_release" and review.request.approver == "dana.k"
     assert ["trigger.received", "read", "conclude", "propose"] == [
         a for a in actions(sink) if a in {"trigger.received", "read", "conclude", "propose"}
     ]

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from teamhub_shared.approvers import ROUTES
 from teamhub_shared.consults import QUESTIONS, Question
 from teamhub_shared.models import (
     HUB_ONLY_EVENTS,
@@ -128,6 +129,11 @@ def review_problem(spec: AgentSpec, request: ReviewRequest) -> str | None:
         return f"review action {request.action!r} is not in the spec"
     if request.approver in {a.value for a in AgentName}:
         return "the approver is an agent, not a person"
+    role = ROUTES.get(request.action)
+    if role is not None and request.approver_role != role.value:
+        return (
+            f"review {request.action!r} must go to the {role.value}, not {request.approver_role!r}"
+        )
     return None
 
 
@@ -207,6 +213,8 @@ def check_specs(
         for rule in s.reviews:
             if rule.approver in agents:
                 bad(s, f"review {rule.action!r} names an agent as approver")
+            if rule.action not in ROUTES:
+                bad(s, f"review {rule.action!r} has no approver route in teamhub_shared.approvers")
             other = drafts.setdefault((rule.action, s.thread_kind), s.name)
             if other != s.name:
                 bad(s, f"{other.value} already drafts {rule.action!r} on {s.thread_kind} threads")

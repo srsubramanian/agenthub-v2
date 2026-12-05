@@ -16,6 +16,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from teamhub_shared import audit
+from teamhub_shared.approvers import approver_for
 from teamhub_shared.consults import (
     ChangeSummary,
     DeploySummary,
@@ -235,14 +236,14 @@ def build_graph(ctx: AgentContext):
             {"type": "countdown", "label": "Window opens", "at": change["window_start"]},
             {"type": "status_list", "title": "Go/no-go gates", "items": gates},
         ]
-        approver = change.get("approver") or "release-manager"
+        approver = approver_for("hold_release", state["team"])
         if failing and not released:
             parts.append(
                 {
                     "type": "callout",
                     "tone": "warn",
-                    "text": f"Hold drafted for {approver} to approve. Nothing changes until "
-                    "they decide.",
+                    "text": f"Hold drafted for {approver.handle}, the release manager, to approve. "
+                    "Nothing changes until they decide.",
                 }
             )
         if state.get("incident"):
@@ -289,14 +290,20 @@ def build_graph(ctx: AgentContext):
         if failing and not released:
             review = ReviewRequest(
                 action="hold_release",
-                approver=approver,
+                approver=approver.handle,
+                approver_role=approver.role,
                 draft={
                     "change_id": change["id"],
                     "message": f"Hold {change['id']}: {failing[0]['detail']}",
                 },
                 reason=card.why,
             )
-            audit.record(AGENT, "propose", state["thread_id"], review.model_dump())
+            audit.record(
+                AGENT,
+                "propose",
+                state["thread_id"],
+                review.model_dump() | {"approver_source": approver.source},
+            )
         return {"cards": [card], "review": review}
 
     def write(state: ReleaseState) -> ReleaseState:

@@ -63,6 +63,7 @@ class AlertSummary(BaseModel):
 class OnCallSummary(BaseModel):
     name: str
     handle: str | None = None
+    role: str | None = Field(default=None, max_length=40)  # the schedule's role, e.g. primary
 
 
 class OpenAlerts(BaseModel):

@@ -198,6 +198,9 @@ function InboxDetail({
               <>
                 {" · Approver: "}
                 <strong>@{item.approver}</strong>
+                {text(item.payload?.approver_role)
+                  ? ` (${words(String(item.payload?.approver_role)).toLowerCase()})`
+                  : null}
               </>
             ) : null}
           </span>

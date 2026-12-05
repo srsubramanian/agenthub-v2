@@ -35,7 +35,9 @@ def test_red_main_pauses_for_named_approver():
     assert card.part_issues == []
     (intr,) = out["__interrupt__"]
     assert intr.value["action"] == "hold_release"
-    assert intr.value["approver"] == "priya.n"
+    assert intr.value["approver"] == "dana.k"  # the release manager, not the change approver
+    assert intr.value["approver_role"] == "release_manager"
+    assert "dana.k, the release manager" in str(card.model_dump())
 
 
 def test_resume_with_decision_completes_run():

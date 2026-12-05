@@ -185,6 +185,11 @@ class ReviewRequest(BaseModel):
 
     action: str = Field(description="e.g. post_status_update, hold_release, rollback")
     approver: str = Field(description="Named person who must approve")
+    approver_role: str | None = Field(
+        default=None,
+        description="Why it is them: release_manager, on_call_lead or incident_lead "
+        "(teamhub_shared.approvers); None when the action has no decided route",
+    )
     draft: dict[str, Any]
     reason: str
     allowed: list[str] = Field(default_factory=lambda: ["approve", "edit", "reject"])

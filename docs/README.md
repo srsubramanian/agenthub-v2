@@ -33,7 +33,9 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 - The pilot team
 - Agent runtime: self-hosted LangGraph or LangSmith Agent Server
 - Portal shell or standalone
-- Approvers per review type (today: the card owner, else `TEAMHUB_DEFAULT_APPROVER`)
+- Where approver role holders come from in production (today: the on-call schedule, then
+  `TEAMHUB_RELEASE_MANAGER`, `TEAMHUB_ON_CALL_LEADS`, `TEAMHUB_INCIDENT_LEADS`, then
+  `TEAMHUB_DEFAULT_APPROVER`), and who approves a page (today: the card owner)
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
 - Brain owners, change-risk scoring, Snowflake skills
 - How long S3 keeps validation artifacts (30 days is a placeholder)

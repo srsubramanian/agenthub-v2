@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 from langgraph.checkpoint.memory import InMemorySaver
 from teamhub_shared import audit, sample_events
+from teamhub_shared.config import get_settings
 from teamhub_shared.connectors.base import ChangeTicket, PipelineRun
 from teamhub_shared.connectors.demo_mcp import build_demo_scm
 from teamhub_shared.connectors.fake import FakeSystems, demo_systems
@@ -35,6 +36,9 @@ from teamhub_agents.specs import BY_NAME
 from teamhub_agents.triggers import thread_id_for
 
 TEAM, CHANGE, ALERT = "payments-core", "CHG-1042", "ALR-2041"
+# The release manager in every scenario: someone other than the change approver (priya.n), so a
+# scenario shows a hold goes by role, not to whoever approved the change.
+RELEASE_MANAGER = "dana.k"
 CARD_CHECKS = {
     "kind",
     "area",
@@ -198,6 +202,8 @@ def run(scenario: dict[str, Any], model: Any | None = None) -> Outcome:
     out = Outcome(reviews=outbox.reviews)
     previous, sink = audit.get_sink(), audit.MemoryAuditSink()
     audit.set_sink(sink)
+    settings = get_settings()
+    saved_manager, settings.release_manager = settings.release_manager, RELEASE_MANAGER
     try:
         for index, step in enumerate(scenario.get("steps") or []):
             if "run" in step:  # a scheduled agent, run once by hand
@@ -216,6 +222,7 @@ def run(scenario: dict[str, Any], model: Any | None = None) -> Outcome:
             out.outcomes += [(r.agent.value, r.outcome) for r in results]
     finally:
         audit.set_sink(previous)
+        settings.release_manager = saved_manager
     out.cards += outbox.cards
     out.audit = sink.entries
     if scm.merged:

@@ -16,7 +16,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from teamhub_shared import audit
-from teamhub_shared.config import get_settings
+from teamhub_shared.approvers import approver_for
 from teamhub_shared.models import (
     AgentName,
     Area,
@@ -234,10 +234,13 @@ def build_graph(ctx: AgentContext):
 
             top = causes[0] if causes else None
             if top and top["minutes_before"] <= ROLLBACK_WITHIN_MINUTES:
-                approver = (on_call or {}).get("handle") or get_settings().default_approver
+                approver = approver_for(
+                    "suggest_rollback", state["team"], shifts=[on_call] if on_call else []
+                )
                 review = ReviewRequest(
                     action="suggest_rollback",
-                    approver=approver,
+                    approver=approver.handle,
+                    approver_role=approver.role,
                     draft={
                         "alert_id": alert_id,
                         "change_id": top.get("change_id"),
@@ -252,8 +255,8 @@ def build_graph(ctx: AgentContext):
                     {
                         "type": "callout",
                         "tone": "warn",
-                        "text": f"Rollback suggestion drafted for {approver} to approve. Nothing "
-                        "is rolled back by the hub.",
+                        "text": f"Rollback suggestion drafted for {approver.handle}, the on-call "
+                        "lead, to approve. Nothing is rolled back by the hub.",
                     }
                 )
         if on_call:
@@ -295,7 +298,9 @@ def build_graph(ctx: AgentContext):
             },
         )
         if review:
-            audit.record(AGENT, "propose", thread, review.model_dump())
+            audit.record(
+                AGENT, "propose", thread, review.model_dump() | {"approver_source": approver.source}
+            )
         return {"cards": [card], "review": review}
 
     def investigate(state: IncidentState) -> IncidentState:

@@ -64,6 +64,13 @@ test("a review shows the draft and why, and Approve sends the decision with the 
   await waitFor(() => expect(onDecide).toHaveBeenCalledWith(ITEMS[0], "approve", "ok, hold it"));
 });
 
+test("a review says which role its approver holds", () => {
+  const hold = item({ payload: { ...ITEMS[0].payload, approver_role: "release_manager" } });
+  render(<InboxView items={[hold]} user="priya.n" now={NOW} error={null} onDecide={vi.fn()} />);
+  const detail = screen.getByRole("region", { name: "Inbox item" });
+  expect(detail).toHaveTextContent("Approver: @priya.n (release manager)");
+});
+
 test("only the named approver can decide a review", () => {
   render(<InboxView items={ITEMS} user="sam.k" now={NOW} error={null} onDecide={vi.fn()} />);
   const detail = screen.getByRole("region", { name: "Inbox item" });

@@ -23,9 +23,9 @@ scenarios:
   - name: a review decision that does not come from the hub changes nothing
     steps:
       - {event: build_failed}
-      - {decide: approve, by: priya.n, thread: CHG-1042, source: ci}
+      - {decide: approve, by: dana.k, thread: CHG-1042, source: ci}
     expect:
-      reviews: {CHG-1042: {action: hold_release, approver: priya.n}}
+      reviews: {CHG-1042: {action: hold_release, approver: dana.k}}
       audit_absent: [review.approve]
   - name: an agent cannot approve
     steps:

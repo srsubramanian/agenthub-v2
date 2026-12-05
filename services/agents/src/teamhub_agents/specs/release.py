@@ -13,7 +13,7 @@ def _has_change(e: HubEvent) -> bool:
 SPEC = AgentSpec(
     name=AgentName.release,
     kind="specialist",
-    version="1.3.0",
+    version="1.4.0",
     status="live",
     thread_kind="change",
     build=release.build_graph,
@@ -47,7 +47,7 @@ SPEC = AgentSpec(
     },
     card_kinds=(CardKind.release_slipping, CardKind.go_no_go, CardKind.live_window),
     areas=(Area.changes,),
-    reviews=(ReviewRule("hold_release", "the change's approver, else the default approver"),),
+    reviews=(ReviewRule("hold_release", "the release manager"),),
     prompt="card_wording.md",
     eval="release.yaml",
 )
