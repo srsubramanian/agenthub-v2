@@ -84,7 +84,7 @@ how each one is enforced. If a task seems to need breaking one, stop and ask fir
   `interrupt()`, audited. **Agents never approve**, their own review or anyone else's. Executing an
   approved action belongs to a separate executor with its own permissions (not built).
 - **Events** that wake agents are normalised to one `HubEvent` shape and handled idempotently (the
-  same event twice wakes nobody twice); every wake is audited. Built in PR 11
+  same event twice wakes nobody twice); every wake is audited
   (`docs/event-layer.md`).
 
 **Data**

@@ -7,7 +7,7 @@ Read `.claude/rules/agent-safety.md` before changing anything here.
 
 ## Layout
 
-- `graphs/<agent>.py`: one LangGraph `StateGraph` per agent, built by `build_graph(systems)`.
+- `graphs/<agent>.py`: one LangGraph `StateGraph` per agent, built by `build_graph(systems, llm=None)`.
 - `registry.py`: agent name → graph builder.
 - `routing.py`: the single list of event routes (event -> agent + meaningful thread); one
   EventBridge rule per route. `triggers.py`: schedules, plus the event triggers from the routes.
@@ -54,7 +54,8 @@ posts them. Builders take `build_graph(systems, llm=None)`.
   separate executor with its own permissions, which is not built.
 - **Agents never approve.** No node, tool or worker code may create a `ReviewDecision`, decide a
   review (its own or another agent's), or resume a paused run with anything but the approver's
-  decision delivered by the hub. `approver` is always a hub user, never an agent name.
+  decision delivered by the hub as a `ReviewDecided` event. Known gap: the worker does not yet
+  check that event against the open review (`docs/README.md`); do not widen it. `approver` is always a hub user, never an agent name.
 - **Rules decide, Claude words.** Urgency, kind, gates, sources, owner and the review come from
   `decide`, which stays deterministic and tested. `write` may only change title, `why` and add one
   summary text part, and must fall back to the rules' words on any failure. Never let model output
@@ -62,9 +63,9 @@ posts them. Builders take `build_graph(systems, llm=None)`.
 - **Cards come from the catalog.** Build `parts` from `teamhub_shared.parts` and cite at least one
   `Source` per card. Set `owner` when the subject has one. Do not use `Card.body`.
 - **One card per agent per thread.** Update the card for a thread; never post a second one.
-- **Audit every read, conclusion and proposal**, and (with the event layer) every wake, including
+- **Audit every read, conclusion and proposal**, and every wake, including
   the ones that were skipped or duplicates.
-- **Events** (PR 11, `docs/event-layer.md`): agents only ever see a normalised `HubEvent`, never a
+- **Events** (`docs/event-layer.md`): agents only ever see a normalised `HubEvent`, never a
   vendor payload. Handling is idempotent by event key; an older event never overwrites newer news.
 - **One team.** Agents run for one team at a time; no cross-team reads or roll-ups yet.
 - **Connectors stay behind `teamhub_shared.connectors.base`** so the systems of record (an open

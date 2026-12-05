@@ -11,8 +11,8 @@ status line and the table below in the same PR.
 
 | Doc | What it covers | Built | Still design |
 | --- | --- | --- | --- |
-| [ambient-agents.md](ambient-agents.md) | Where the agents are and the order of next steps | Briefing and Release agents on demo data, with Claude wording | Real data, Quality, Ops watch, Knowledge, feedback loop |
-| event-layer.md (arrives with PR 11) | How events wake agents: `HubEvent`, routes, wake ledger | Local event layer, in PR 11 | Adapters for real systems, EventBridge and SQS deployment, debounce |
+| [ambient-agents.md](ambient-agents.md) | Where the agents are and the order of next steps | Briefing and Release agents on demo data, with Claude wording, woken by events | Real data, Quality, Ops watch, Knowledge, feedback loop |
+| [event-layer.md](event-layer.md) | How events wake agents: `HubEvent`, routes, wake ledger | Local event layer on demo data: events API, routing, wake ledger, Release agent reacting live | Adapters for real systems, EventBridge and SQS deployment, debounce |
 | [brain-schema.md](brain-schema.md) | How the hub remembers what people teach it | Nothing | All of it |
 | [claude-locally.md](claude-locally.md) | Bedrock in production, Anthropic API for local testing | `teamhub_shared.llm`, canvas assistant, card wording | |
 | [hub-runner.md](hub-runner.md) | Running allowlisted skills on a person's laptop | Local example: outbound WebSocket, versioned and digest-pinned skills, local confirm | SSO device login, signed bundles, packaging, `change` skills |
@@ -42,8 +42,11 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 Found in the 2026-12-05 review. They are listed so nobody builds on an assumption that is not
 true yet. Remove a line when its fix merges.
 
+- **A review decision can be forged.** `POST /v1/events` accepts a `ReviewDecided` event from any
+  caller, and the worker resumes the paused run without checking it against the open review.
 - **Identity is a stand-in.** The API trusts the `X-Teamhub-User` header, and routes marked
-  "Internal:" (`POST /v1/cards`, on-call and workstream definitions) check no caller at all.
+  "Internal:" (`POST /v1/cards`, on-call and workstream definitions, review request and
+  withdraw) check no caller at all.
 - **The card frame is only partly enforced.** `why`, `urgency` and `thread_id` are required;
   `sources` may be empty, `owner` may be missing, and `thread_id` is not checked for being a real
   release, incident or change ID. `Card.body` (legacy, free-form) is still accepted.

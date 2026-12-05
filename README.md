@@ -26,8 +26,8 @@ See `CLAUDE.md` for the repo map, the design guardrails and Claude Code setup, a
   source), workstream owners, dark and light themes, and a review inbox.
 - **Chat bar and click-and-ask**: changes start as a private preview; keep, share and undo.
   History is append-only in Postgres (or in memory without a database).
-- **Agents**: Briefing and Release, read-only, started by hand (`make worker`). A release at risk
-  drafts a hold for a named approver. Claude words the cards when a model is configured.
+- **Agents**: Briefing and Release, read-only. Events wake the Release agent (`make listen`, then
+  `make event E=build-failed`); a release at risk drafts a hold for a named approver's inbox. Claude words the cards when a model is configured.
 - **Prod validation**: a Playwright reporter posts runs; failures show as cards with artifacts in S3.
 - **Hub runner (local example)**: `make runner`, then `make runner-ask`.
 

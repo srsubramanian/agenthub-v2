@@ -14,8 +14,8 @@ description: Add a new ambient agent (LangGraph graph, trigger, eval and wiring)
    that calls `interrupt()` with a `ReviewRequest` for a named person, like `graphs/release.py`.
    The agent never approves and never executes the action.
 3. **Register** the builder in `services/agents/src/teamhub_agents/registry.py`.
-4. **Trigger.** Add what wakes it (schedule or event) in `services/agents/src/teamhub_agents/`
-   (`triggers.py`; event routes move to `routing.py` with the event layer, `docs/event-layer.md`)
+4. **Trigger.** Add what wakes it in `services/agents/src/teamhub_agents/`: an event route in
+   `routing.py` (the single list of routes, `docs/event-layer.md`) or a schedule in `triggers.py`,
    with a thread-ID rule (release ID, incident ID or change ticket). One card per agent per thread.
 5. **Tests.** Add `services/agents/tests/test_<name>.py` using the fake connectors; cover "nothing to
    report", "one urgent card" and, if relevant, "review approved / rejected".

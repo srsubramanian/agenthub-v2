@@ -73,7 +73,7 @@ Set `TEAMHUB_TEST_DATABASE_URL` to a scratch database to run the edit tests agai
 
 - **The server is where the design is enforced.** Never trust the web app, the model or an agent
   to follow a rule: validate here. Cards go through `Card` (catalog check), chat edits through
-  `parse_ops` + `apply_ops`, events (PR 11) through `HubEvent`.
+  `parse_ops` + `apply_ops`, events through `HubEvent`.
 - **Chat edits start private.** `ask` returns a preview and changes nothing. Only `keep`, `share`,
   `discard` and `undo` move an edit. Keep, share and discard are for its author only, and `share`
   is refused (403) on cards in a workstream someone else owns. Never add a route that applies a
@@ -102,5 +102,7 @@ Set `TEAMHUB_TEST_DATABASE_URL` to a scratch database to run the edit tests agai
 
 Stand-ins that must not reach production as they are: the `X-Teamhub-User` header (anyone can
 claim to be anyone), the shared ingest and runner tokens, and the "Internal:" routes with no
-caller check (`POST /v1/cards`, `PUT /v1/teams/{team}/on-call`, `PUT /v1/teams/{team}/workstreams`).
+caller check (`POST /v1/cards`, `PUT /v1/teams/{team}/on-call`, `PUT /v1/teams/{team}/workstreams`,
+`PUT|DELETE /v1/reviews/{thread_id}/request`). `POST /v1/events` accepts a `ReviewDecided` event
+from any caller with the ingest token, which only the hub itself should create.
 `GET /v1/inbox/{person}` returns any person's inbox. Do not build features that assume these are safe.
