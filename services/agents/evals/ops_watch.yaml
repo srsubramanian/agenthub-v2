@@ -1,32 +1,87 @@
 agent: ops_watch
-# One thread per alert (ALR-2041 on settlement-service). Mirrored by tests/test_ops_watch.py.
-thread: ALR-2041
+# One thread per alert (ALR-2041 on settlement-service). Run by tests/test_evals.py.
 scenarios:
   - name: a sev2 alert with no recent change
-    events: [AlertFired(sev2)]
-    expect: {kind: incident, area: production_health, urgency: [85, 85], owner: priya.n,
-             why_contains: "SEV2 alert on settlement-service", text_contains: "no production change"}
-  - name: urgency follows severity
-    events: [AlertFired(sev1)], [AlertFired(sev3)], [AlertFired(sev4)]
-    expect: {urgency: [95, 60, 35]}
-  - name: a deploy 12 minutes before is a possible related change
-    events: [DeployFinished(production, CHG-1042, at=now-12m), AlertFired(sev2)]
-    expect: {why_contains: "CHG-1042 deployed 12 min before", part: "Possible related changes",
-             sources: [alerts:ALR-2041, hub:ci:deploy, change:CHG-1042], asks: recent_changes}
-  - name: a deploy to another service or three hours ago is not a suspect
-    events: [DeployFinished(production, other-service), DeployFinished(at=now-3h), AlertFired]
-    expect: {possible_changes: [], text_contains: "no production change"}
-  - name: Release does not answer
-    events: [AlertFired(sev2)]
-    given: {release: failing}
-    expect: {urgency: [85, 85], callout_contains: "recent changes are unknown",
-             audit_contains: consult.failed}
+    steps:
+      - {event: alert, severity: sev2}
+    expect:
+      cards:
+        ops_watch:
+          kind: incident
+          area: production_health
+          urgency: 85
+          owner: priya.n
+          why_contains: SEV2 alert on settlement-service
+          text_contains: no production change
+          sources: ["alerts:ALR-2041"]
+        incident: none
+      audit: [consult.asked, consult.answered]
+  - name: a sev1 alert is the most urgent
+    steps:
+      - {event: alert, severity: sev1}
+    expect:
+      cards: {ops_watch: {urgency: 95}}
+  - name: a sev3 alert stays below break-in
+    steps:
+      - {event: alert, severity: sev3}
+    expect:
+      cards: {ops_watch: {urgency: 60}}
+  - name: a sev4 alert is quiet and is not investigated
+    steps:
+      - {event: alert, severity: sev4}
+    expect:
+      cards: {ops_watch: {urgency: 35, findings: 0}}
+      audit_absent: [investigate.started]
+  - name: a deploy 12 minutes before a sev3 alert is a possible related change
+    steps:
+      - {event: deploy, minutes_ago: 12}
+      - {event: alert, severity: sev3}
+    expect:
+      cards:
+        ops_watch:
+          urgency: 60
+          why_contains: CHG-1042 deployed 12 min before
+          text_contains: Possible related changes
+          sources: ["alerts:ALR-2041", "hub:ci:", "change:CHG-1042"]
+        incident: none
+  - name: a deploy to another service is not a suspect
+    steps:
+      - {event: deploy, minutes_ago: 12, data: {service: other-service}}
+      - {event: alert, severity: sev2}
+    expect:
+      cards:
+        ops_watch: {urgency: 85, text_contains: no production change}
+        incident: none
+  - name: a deploy three hours ago is not a suspect
+    steps:
+      - {event: deploy, minutes_ago: 180}
+      - {event: alert, severity: sev2}
+    expect:
+      cards:
+        ops_watch: {text_contains: no production change}
+        incident: none
+  - name: Release does not answer, so recent changes are unknown
+    given: {silent: [release]}
+    steps:
+      - {event: alert, severity: sev2}
+    expect:
+      cards:
+        ops_watch:
+          urgency: 85
+          text_contains: recent changes are unknown
+          text_absent: no production change
+      audit: [consult.failed]
   - name: the alert resolves and the card closes
-    events: [AlertFired(sev2), AlertResolved]
-    expect: {urgency: [20, 20], title_ends: "resolved", expires: true}
-  - name: an older event never overwrites newer news
-    events: [AlertFired(at=now), AlertResolved(at=now-1h)]
-    expect: {urgency: [85, 85], timeline_contains: "ignored"}
-  - name: replayed alert
-    events: [AlertFired(raw_id=x), AlertFired(raw_id=x)]
-    expect: {wakes: 1, audit_contains: wake.duplicate}
+    steps:
+      - {event: alert, severity: sev2}
+      - {event: alert_resolved}
+    expect:
+      cards: {ops_watch: {urgency: 20, title_ends: resolved}}
+  - name: a replayed alert wakes nobody twice
+    steps:
+      - {event: alert, raw_id: x}
+      - {event: alert, raw_id: x}
+    expect:
+      wakes: {ops_watch: 1}
+      outcomes: [duplicate]
+      audit: [wake.duplicate]

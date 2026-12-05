@@ -1,21 +1,46 @@
 agent: briefing
+# The daily briefing runs on a schedule, so each scenario runs it once on given systems.
+# Run by tests/test_evals.py.
 scenarios:
   - name: quiet day
-    fixtures: {changes: [], runs: [], alerts: []}
-    expect: {kind: briefing, urgency: [0, 40], why_contains: "Daily 08:00 briefing"}
+    given: {systems: {changes: [], runs: [], alerts: []}}
+    steps: [{run: briefing}]
+    expect:
+      cards: {briefing: {kind: briefing, urgency: [0, 40], why_contains: "Daily 08:00 briefing"}}
   - name: failed overnight run
-    fixtures: {runs: [{id: run-1, status: failed}]}
-    expect: {kind: briefing, urgency: [30, 70], why_contains: "failed pipeline"}
+    given: {systems: {changes: [], runs: [{id: run-1, status: failed}], alerts: []}}
+    steps: [{run: briefing}]
+    expect:
+      cards: {briefing: {urgency: [30, 70], why_contains: failed pipeline}}
   - name: open alert outranks a failed run
-    fixtures: {runs: [{id: run-1, status: failed}], alerts: [{id: alert-1, severity: sev2}]}
-    expect: {kind: briefing, urgency: [60, 100], why_contains: "open alert"}
+    given:
+      systems:
+        changes: []
+        runs: [{id: run-1, status: failed}]
+        alerts: [{id: alert-1, severity: sev2}]
+    steps: [{run: briefing}]
+    expect:
+      cards: {briefing: {urgency: [60, 100], why_contains: open alert}}
   - name: changes alone stay calm
-    fixtures: {changes: [{id: CHG-1042}, {id: CHG-1043}]}
-    expect: {kind: briefing, urgency: [0, 40], why_contains: "Daily 08:00 briefing",
-             title_contains: "2 change(s)"}
+    given: {systems: {changes: [{id: CHG-1042}, {id: CHG-1043}], runs: [], alerts: []}}
+    steps: [{run: briefing}]
+    expect:
+      cards:
+        briefing:
+          urgency: [0, 40]
+          why_contains: "Daily 08:00 briefing"
+          title_contains: 2 change(s)
   - name: a busy day never passes 100
-    fixtures: {runs: 4 failed, alerts: 3 open, changes: 2}
-    expect: {kind: briefing, urgency: [100, 100]}
+    given:
+      systems:
+        changes: [{id: CHG-1042}, {id: CHG-1043}]
+        runs: [{id: r1, status: failed}, {id: r2, status: failed}, {id: r3, status: failed}, {id: r4, status: failed}]
+        alerts: [{id: a1}, {id: a2}, {id: a3}]
+    steps: [{run: briefing}]
+    expect:
+      cards: {briefing: {urgency: 100}}
   - name: sources cite every change and failed run
-    fixtures: {changes: [{id: CHG-1042}], runs: [{id: run-881, status: failed}]}
-    expect: {sources: [change:CHG-1042, ci:run-881]}
+    given: {systems: {changes: [{id: CHG-1042}], runs: [{id: run-881, status: failed}], alerts: []}}
+    steps: [{run: briefing}]
+    expect:
+      cards: {briefing: {sources: ["change:CHG-1042", "ci:run-881"]}}
