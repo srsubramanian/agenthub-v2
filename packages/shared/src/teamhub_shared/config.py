@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     opensearch_url: str | None = None
     bedrock_model_id: str | None = None
     aws_region: str = "us-east-1"
+    demo_data: bool = True  # seed made-up cards for one team; only honoured when env == "local"
 
 
 @lru_cache

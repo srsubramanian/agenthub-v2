@@ -88,7 +88,7 @@
           "cards"
         ],
         "summary": "Upsert Card",
-        "description": "Internal: agent workers post cards here in local mode. Production workers write to Aurora.",
+        "description": "Internal: agent workers post cards here in local mode. Production workers write to Aurora.\n\nParts that fail the catalog check are stored as plain text and listed in ``part_issues``.",
         "operationId": "upsert_card_v1_cards_post",
         "requestBody": {
           "required": true,
@@ -102,6 +102,48 @@
         },
         "responses": {
           "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/validate": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Validate Card",
+        "description": "Dry run for agents: returns the card as it would be stored, with ``part_issues``.",
+        "operationId": "validate_card_v1_cards_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Card"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -176,6 +218,160 @@
         }
       }
     },
+    "/v1/teams/{team}/canvas": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Get Canvas",
+        "description": "The single-screen canvas: briefing strip, on-call, the ten areas and their cards.",
+        "operationId": "get_canvas_v1_teams__team__canvas_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasSnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/teams/{team}/on-call": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Set On Call",
+        "description": "Internal: the Briefing agent posts who is on call. Production workers write to Aurora.",
+        "operationId": "set_on_call_v1_teams__team__on_call_put",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OnCallSlot"
+                },
+                "title": "Slots"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnCallSlot"
+                  },
+                  "title": "Response Set On Call V1 Teams  Team  On Call Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/parts": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Parts Catalog",
+        "description": "The parts agents may compose a card body from, as JSON schema, plus the fixed actions.",
+        "operationId": "parts_catalog_v1_catalog_parts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Parts Catalog V1 Catalog Parts Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/queries": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Approved Queries",
+        "description": "Queries a data part may reference by name.",
+        "operationId": "approved_queries_v1_catalog_queries_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovedQuery"
+                  },
+                  "type": "array",
+                  "title": "Response Approved Queries V1 Catalog Queries Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/reviews/{thread_id}/decision": {
       "post": {
         "tags": [
@@ -242,6 +438,44 @@
   },
   "components": {
     "schemas": {
+      "ActionBarPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "action_bar",
+            "title": "Type",
+            "default": "action_bar"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/CardAction"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Actions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "actions"
+        ],
+        "title": "ActionBarPart"
+      },
       "AgentName": {
         "type": "string",
         "enum": [
@@ -252,6 +486,212 @@
           "briefing"
         ],
         "title": "AgentName"
+      },
+      "ApprovedQuery": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "params": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Params",
+            "default": []
+          },
+          "returns": {
+            "type": "string",
+            "title": "Returns",
+            "description": "'number' or 'series'"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "returns"
+        ],
+        "title": "ApprovedQuery"
+      },
+      "Area": {
+        "type": "string",
+        "enum": [
+          "production_health",
+          "payment_flow",
+          "changes",
+          "pipelines",
+          "testing",
+          "work_in_flight",
+          "environments",
+          "data_jobs",
+          "security",
+          "people"
+        ],
+        "title": "Area",
+        "description": "The ten areas a team watches daily. The canvas groups tiles by area."
+      },
+      "AreaInfo": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Area"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "AreaInfo"
+      },
+      "Briefing": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id",
+            "description": "Briefing card this headline came from"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "headline"
+        ],
+        "title": "Briefing",
+        "description": "The strip across the top of the canvas."
+      },
+      "CalloutPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "callout",
+            "title": "Type",
+            "default": "callout"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone",
+            "default": "info"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 280,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "CalloutPart"
+      },
+      "CanvasSnapshot": {
+        "properties": {
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "team_name": {
+            "type": "string",
+            "title": "Team Name"
+          },
+          "briefing": {
+            "$ref": "#/components/schemas/Briefing"
+          },
+          "on_call": {
+            "items": {
+              "$ref": "#/components/schemas/OnCallSlot"
+            },
+            "type": "array",
+            "title": "On Call"
+          },
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/AreaInfo"
+            },
+            "type": "array",
+            "title": "Areas"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "Unexpired cards, data refs resolved, most urgent first"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "team_name",
+          "briefing",
+          "on_call",
+          "areas",
+          "cards"
+        ],
+        "title": "CanvasSnapshot",
+        "description": "Everything the single-screen team canvas needs in one read."
       },
       "Card": {
         "properties": {
@@ -274,21 +714,145 @@
           "kind": {
             "$ref": "#/components/schemas/CardKind"
           },
+          "area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Area"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which of the ten areas this card is about"
+          },
           "title": {
             "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Title"
           },
           "why": {
             "type": "string",
+            "maxLength": 200,
             "minLength": 1,
             "title": "Why",
-            "description": "One line: why this card is on the canvas now"
+            "description": "One line: why this card is here now"
           },
           "urgency": {
             "type": "integer",
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Urgency"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner",
+            "description": "Hub user who owns the subject of the card"
+          },
+          "audience": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Audience",
+            "description": "Hub users this card concerns (ranks it higher in Me)"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "Card leaves the canvas after"
+          },
+          "parts": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StatPart"
+                },
+                {
+                  "$ref": "#/components/schemas/SparklinePart"
+                },
+                {
+                  "$ref": "#/components/schemas/TablePart"
+                },
+                {
+                  "$ref": "#/components/schemas/TimelinePart"
+                },
+                {
+                  "$ref": "#/components/schemas/StatusListPart"
+                },
+                {
+                  "$ref": "#/components/schemas/PersonPart"
+                },
+                {
+                  "$ref": "#/components/schemas/CalloutPart"
+                },
+                {
+                  "$ref": "#/components/schemas/DiffPart"
+                },
+                {
+                  "$ref": "#/components/schemas/ProgressPart"
+                },
+                {
+                  "$ref": "#/components/schemas/CountdownPart"
+                },
+                {
+                  "$ref": "#/components/schemas/TextPart"
+                },
+                {
+                  "$ref": "#/components/schemas/ActionBarPart"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "action_bar": "#/components/schemas/ActionBarPart",
+                  "callout": "#/components/schemas/CalloutPart",
+                  "countdown": "#/components/schemas/CountdownPart",
+                  "diff": "#/components/schemas/DiffPart",
+                  "person": "#/components/schemas/PersonPart",
+                  "progress": "#/components/schemas/ProgressPart",
+                  "sparkline": "#/components/schemas/SparklinePart",
+                  "stat": "#/components/schemas/StatPart",
+                  "status_list": "#/components/schemas/StatusListPart",
+                  "table": "#/components/schemas/TablePart",
+                  "text": "#/components/schemas/TextPart",
+                  "timeline": "#/components/schemas/TimelinePart"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Parts",
+            "description": "Body composed from the catalog"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/CardAction"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "part_issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Part Issues",
+            "description": "Server-set: parts replaced by plain text, and why"
           },
           "body": {
             "additionalProperties": true,
@@ -323,7 +887,21 @@
           "why",
           "urgency"
         ],
-        "title": "Card"
+        "title": "Card",
+        "description": "The fixed card frame plus a body composed from the parts catalog.\n\nThe frame (urgency, why, sources, owner, expiry, thread, team, area) is the same for every card\nso the canvas can sort, group and explain any card. The body is ``parts``: declarative JSON from\n:mod:`teamhub_shared.parts`. Invalid parts are replaced by plain text and listed in\n``part_issues``; they never reject the card. ``body`` is the legacy free-form field."
+      },
+      "CardAction": {
+        "type": "string",
+        "enum": [
+          "open_detail",
+          "pin",
+          "watch",
+          "ask_owner",
+          "open_source",
+          "acknowledge"
+        ],
+        "title": "CardAction",
+        "description": "The fixed action list. Hub-side only: none of these changes a system of record."
       },
       "CardKind": {
         "type": "string",
@@ -336,6 +914,47 @@
           "info"
         ],
         "title": "CardKind"
+      },
+      "CountdownPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "countdown",
+            "title": "Type",
+            "default": "countdown"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Label"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "at"
+        ],
+        "title": "CountdownPart",
+        "description": "Time to (or since) a moment, e.g. a release window opening."
       },
       "DecisionAccepted": {
         "properties": {
@@ -360,6 +979,84 @@
         ],
         "title": "DecisionAccepted"
       },
+      "DiffPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "diff",
+            "title": "Type",
+            "default": "diff"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DiffRow"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "title": "DiffPart",
+        "description": "What changed, e.g. a config or a version between environments."
+      },
+      "DiffRow": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Field"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "title": "DiffRow"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -372,6 +1069,174 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "OnCallSlot": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "e.g. primary, secondary, incident commander"
+          },
+          "person": {
+            "type": "string",
+            "title": "Person"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "person"
+        ],
+        "title": "OnCallSlot"
+      },
+      "PersonPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "person",
+            "title": "Type",
+            "default": "person"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Role"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle",
+            "description": "Hub user id, e.g. 'priya.n'"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "PersonPart",
+        "description": "A person by name and role. Hub handle only: no phone numbers or personal emails."
+      },
+      "ProgressPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "progress",
+            "title": "Type",
+            "default": "progress"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Label"
+          },
+          "done": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Done"
+          },
+          "total": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Total"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone",
+            "default": "neutral"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "done",
+          "total"
+        ],
+        "title": "ProgressPart"
+      },
+      "QueryRef": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Params"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "QueryRef",
+        "description": "Reference to an approved query. Validated against ``APPROVED_QUERIES``."
       },
       "ReviewDecision": {
         "properties": {
@@ -448,6 +1313,441 @@
         ],
         "title": "Source",
         "description": "Where a fact came from. Every card and answer cites its sources."
+      },
+      "SparklinePart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "sparkline",
+            "title": "Type",
+            "default": "sparkline"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Label"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold",
+            "description": "Draw a line at this value"
+          },
+          "data_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "SparklinePart",
+        "description": "A small trend line. Points are inline or come from an approved query."
+      },
+      "StatPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "stat",
+            "title": "Type",
+            "default": "stat"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Label"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone",
+            "default": "neutral"
+          },
+          "data_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "StatPart",
+        "description": "One number with a label, e.g. 'Auth rate 97.2% (-0.4)'."
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warn",
+          "fail",
+          "pending",
+          "unknown"
+        ],
+        "title": "Status"
+      },
+      "StatusItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Label"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "status"
+        ],
+        "title": "StatusItem"
+      },
+      "StatusListPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "status_list",
+            "title": "Type",
+            "default": "status_list"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StatusItem"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "StatusListPart",
+        "description": "Gates, checks, environments: a list of labelled statuses."
+      },
+      "TablePart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "table",
+            "title": "Type",
+            "default": "table"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "columns"
+        ],
+        "title": "TablePart"
+      },
+      "TextPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "text",
+            "title": "Type",
+            "default": "text"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 280,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "TextPart"
+      },
+      "TimelineEvent": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 280,
+            "title": "Label"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone",
+            "default": "neutral"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at",
+          "label"
+        ],
+        "title": "TimelineEvent"
+      },
+      "TimelinePart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "timeline",
+            "title": "Type",
+            "default": "timeline"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Events"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "title": "TimelinePart"
+      },
+      "Tone": {
+        "type": "string",
+        "enum": [
+          "neutral",
+          "good",
+          "warn",
+          "bad",
+          "info"
+        ],
+        "title": "Tone",
+        "description": "Meaning, not colour. The web maps tones to colours that also differ in lightness."
       },
       "ValidationError": {
         "properties": {

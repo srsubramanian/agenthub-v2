@@ -14,7 +14,11 @@ def _graph():
 def test_red_main_pauses_for_named_approver():
     graph = _graph()
     out = graph.invoke({"team": "payments-core", "thread_id": "CHG-1042"}, CFG)
-    assert out["cards"][0].kind == CardKind.release_slipping
+    card = out["cards"][0]
+    assert card.kind == CardKind.release_slipping
+    assert card.area == "changes"
+    assert [p.type for p in card.parts] == ["countdown", "status_list"]
+    assert card.part_issues == []
     (intr,) = out["__interrupt__"]
     assert intr.value["action"] == "hold_release"
     assert intr.value["approver"] == "release-manager"
