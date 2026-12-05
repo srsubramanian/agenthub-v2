@@ -6,11 +6,12 @@ import {
   editCommand,
   fetchCanvas,
   pinCard,
+  setWorkstreamOwner,
   subscribeLive,
   unpinCard,
   type EditCommand,
 } from "./api/client";
-import type { CanvasEdit, CanvasSnapshot, Card, Selection } from "./api/types";
+import type { CanvasEdit, CanvasSnapshot, Card, Selection, Workstream } from "./api/types";
 import { ChatBar } from "./components/ChatBar";
 import { TeamCanvas } from "./components/TeamCanvas";
 import { EditingContext, type Editing } from "./editing/context";
@@ -113,6 +114,9 @@ export function App({ team, user, apiBase }: AppProps) {
     if (card.id) addNote(apiBase, card.id, user, text).then(load, fail);
   };
 
+  const owner = (command: "claim" | "release") => (ws: Workstream) =>
+    setWorkstreamOwner(apiBase, team, ws.id, user, command).then(load, fail);
+
   const shown = snapshot ? withPreview(snapshot, pending) : null;
 
   return (
@@ -126,6 +130,8 @@ export function App({ team, user, apiBase }: AppProps) {
               user={user}
               onPin={onPin}
               onAddNote={onAddNote}
+              onClaim={owner("claim")}
+              onRelease={owner("release")}
               footer={
                 <ChatBar
                   busy={busy}

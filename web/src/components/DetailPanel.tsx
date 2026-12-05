@@ -27,6 +27,7 @@ export function DetailPanel({
   acknowledged,
   notes = [],
   onAddNote,
+  blockedBy = null,
 }: {
   content: PanelContent;
   now: number;
@@ -36,6 +37,8 @@ export function DetailPanel({
   acknowledged: ReadonlySet<string>;
   notes?: CardNote[];
   onAddNote?: (card: Card, text: string) => void;
+  /** The workstream owner, when someone else owns this card's workstream. */
+  blockedBy?: string | null;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -77,6 +80,11 @@ export function DetailPanel({
               );
             })}
           </div>
+          {blockedBy && (
+            <p className="th-panel__rights">
+              Only {blockedBy} can change this on the team canvas. You can ask, watch and add notes.
+            </p>
+          )}
           <Notes
             card={content.card}
             now={now}

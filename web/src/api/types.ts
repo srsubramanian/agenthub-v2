@@ -9,6 +9,7 @@ export type CardKind = S["CardKind"];
 export type CardAction = S["CardAction"];
 export type Area = S["Area"];
 export type AreaInfo = S["AreaInfo"];
+export type Workstream = S["Workstream"];
 export type Briefing = S["Briefing"];
 export type OnCallSlot = S["OnCallSlot"];
 export type CanvasSnapshot = S["CanvasSnapshot"];

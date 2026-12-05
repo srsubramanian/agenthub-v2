@@ -27,9 +27,29 @@ export function AreaTile({
   const shown = others.slice(0, hasHero ? 1 : TILE_CARDS);
   const hidden = others.length - shown.length;
   const dim = (c: Card) => lens === "me" && !concernsMe(c, user);
+  const owners = (group.area.workstreams ?? []).filter((w) => w.owner);
+  const yours = owners.some((w) => w.owner === user);
   return (
-    <section className={`th-area${hasHero ? " th-area--hero" : ""}`} aria-label={group.area.label}>
-      <h2 className="th-area__label">{group.area.label}</h2>
+    <section
+      className={`th-area${hasHero ? " th-area--hero" : ""}${yours ? " th-area--mine" : ""}`}
+      aria-label={group.area.label}
+    >
+      <div className="th-area__head">
+        <h2 className="th-area__label">
+          <button
+            type="button"
+            className="th-area__open"
+            onClick={() => onOpenArea(group)}
+            aria-label={`Open ${group.area.label}`}
+          >
+            {group.area.label}
+          </button>
+        </h2>
+        {yours && <span className="th-tag th-tag--mine">Yours</span>}
+        <span className="th-area__owner">
+          {owners.length ? owners.map((w) => w.owner).join(", ") : "No owner yet"}
+        </span>
+      </div>
       <div className="th-area__cards">
         {hasHero && hero && (
           <CardView
@@ -66,9 +86,11 @@ export function AreaTile({
 export function QuietRail({
   groups,
   onOpen,
+  onOpenArea,
 }: {
   groups: AreaGroup[];
   onOpen: (card: Card) => void;
+  onOpenArea?: (area: AreaGroup["area"]["id"]) => void;
 }) {
   if (groups.length === 0) return null;
   return (
@@ -79,7 +101,18 @@ export function QuietRail({
           const top = g.cards[0];
           return (
             <li key={g.area.id} className="th-quiet__item">
-              <span className="th-quiet__label">{g.area.label}</span>{" "}
+              {onOpenArea ? (
+                <button
+                  type="button"
+                  className="th-quiet__label th-area__open"
+                  onClick={() => onOpenArea(g.area.id)}
+                  aria-label={`Open ${g.area.label}`}
+                >
+                  {g.area.label}
+                </button>
+              ) : (
+                <span className="th-quiet__label">{g.area.label}</span>
+              )}{" "}
               {top ? (
                 <button type="button" className="th-quiet__card" onClick={() => onOpen(top)}>
                   {top.title}

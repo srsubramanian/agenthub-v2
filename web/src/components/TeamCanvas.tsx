@@ -1,20 +1,31 @@
-import { useMemo, useState, type ReactNode } from "react";
-import type { CanvasSnapshot, Card, CardAction } from "../api/types";
-import { layoutCanvas, type Lens } from "../canvas/rank";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { Area, CanvasSnapshot, Card, CardAction, Workstream } from "../api/types";
+import { breakIns, changeBlockedBy, homeArea } from "../canvas/ownership";
+import { layoutCanvas, rankCards, type Lens } from "../canvas/rank";
 import { useNow } from "../hooks/useNow";
 import { AreaTile, QuietRail } from "./AreaTile";
+import { AreaRail, AreaView, Breadcrumb } from "./AreaView";
 import { BriefingStrip } from "./BriefingStrip";
 import { DetailPanel, type PanelContent } from "./DetailPanel";
 
 /**
- * The single-screen team canvas: briefing strip on top, loud areas as tiles (the most urgent card
- * expanded in place), calm areas in a rail at the edge, and a side panel for drill-down.
+ * The single-screen team canvas, with three levels of depth on the same screen:
+ *
+ * 1. Team canvas: every area as a tile (the most urgent card expanded in place), calm areas in a
+ *    rail at the bottom.
+ * 2. One area in full: its cards grouped by workstream; every other area shrinks to one line in a
+ *    rail on the left, under anything that breaks in from outside. Owners open here.
+ * 3. One card: the detail panel on the right, with the list still visible.
+ *
+ * The breadcrumb says where you are and takes you back up; Escape goes up one level.
  */
 export function TeamCanvas({
   snapshot,
   user,
   onPin,
   onAddNote,
+  onClaim,
+  onRelease,
   initialLens = "team",
   footer,
 }: {
@@ -22,6 +33,8 @@ export function TeamCanvas({
   user: string;
   onPin?: (card: Card) => void;
   onAddNote?: (card: Card, text: string) => void;
+  onClaim?: (ws: Workstream) => void;
+  onRelease?: (ws: Workstream) => void;
   initialLens?: Lens;
   /** The chat bar, when the host wires editing. */
   footer?: ReactNode;
@@ -30,26 +43,70 @@ export function TeamCanvas({
   const [lens, setLens] = useState<Lens>(initialLens);
   const [acknowledged, setAcknowledged] = useState<Set<string>>(() => new Set());
   const [panel, setPanel] = useState<PanelContent | null>(null);
+  // Owners land on their own area; everyone else on the team canvas.
+  const [areaId, setAreaId] = useState<Area | null>(() => homeArea(snapshot.areas, user));
 
   const layout = useMemo(
     () => layoutCanvas(snapshot.areas, snapshot.cards, { lens, user, acknowledged }),
     [snapshot, lens, user, acknowledged],
   );
+  const groups = [...layout.active, ...layout.quiet];
+  const openGroup = areaId ? (groups.find((g) => g.area.id === areaId) ?? null) : null;
 
   // Keep the open panel in step with live updates.
   const panelContent: PanelContent | null =
     panel?.kind === "card"
       ? { kind: "card", card: snapshot.cards.find((c) => c.id === panel.card.id) ?? panel.card }
       : panel;
+  const panelCard = panelContent?.kind === "card" ? panelContent.card : null;
 
   const openCard = (card: Card) => setPanel({ kind: "card", card });
+  const openArea = (area: Area) => {
+    setAreaId(area);
+    setPanel(null);
+  };
+  const toCanvas = () => {
+    setAreaId(null);
+    setPanel(null);
+  };
   const onAction = (action: CardAction, card: Card) => {
     if (action === "pin") onPin?.(card);
     if (action === "acknowledge") setAcknowledged((prev) => new Set(prev).add(card.id ?? ""));
   };
 
+  // Escape from an open area (with no card open) goes back to the team canvas.
+  useEffect(() => {
+    if (!openGroup || panel) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && toCanvas();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openGroup, panel]);
+
+  const breaks = openGroup
+    ? breakIns(snapshot.cards, snapshot.areas, openGroup.area.id, user, snapshot.break_in_urgency)
+    : [];
+  // A card opened from the rail belongs to another area: follow it there.
+  const openFromRail = (card: Card) => {
+    if (card.area) setAreaId(card.area);
+    openCard(card);
+  };
+
+  const detail = panelContent && (
+    <DetailPanel
+      content={panelContent}
+      now={now}
+      onClose={() => setPanel(null)}
+      onOpen={openCard}
+      onAction={onAction}
+      acknowledged={acknowledged}
+      notes={snapshot.notes ?? []}
+      onAddNote={onAddNote}
+      blockedBy={panelCard ? changeBlockedBy(panelCard, snapshot.areas, user) : null}
+    />
+  );
+
   return (
-    <div className="th-canvas" data-lens={lens}>
+    <div className="th-canvas" data-lens={lens} data-level={openGroup ? "area" : "canvas"}>
       <BriefingStrip
         teamName={snapshot.team_name}
         briefing={snapshot.briefing}
@@ -57,39 +114,59 @@ export function TeamCanvas({
         lens={lens}
         onLens={setLens}
       />
-      <div className="th-canvas__main">
-        {layout.active.length === 0 ? (
-          <p className="th-canvas__empty">All quiet.</p>
-        ) : (
-          <div className="th-grid" aria-label="Team canvas">
-            {layout.active.map((g) => (
-              <AreaTile
-                key={g.area.id}
-                group={g}
-                hero={layout.hero}
-                lens={lens}
-                user={user}
-                now={now}
-                onOpen={openCard}
-                onOpenArea={(group) => setPanel({ kind: "area", group })}
-              />
-            ))}
-          </div>
-        )}
-        {panelContent && (
-          <DetailPanel
-            content={panelContent}
-            now={now}
-            onClose={() => setPanel(null)}
-            onOpen={openCard}
-            onAction={onAction}
-            acknowledged={acknowledged}
-            notes={snapshot.notes ?? []}
-            onAddNote={onAddNote}
+      <Breadcrumb
+        area={openGroup?.area ?? null}
+        card={openGroup ? panelCard : null}
+        onCanvas={toCanvas}
+        onArea={() => setPanel(null)}
+      />
+      {openGroup ? (
+        <div className="th-canvas__main th-canvas__main--area">
+          <AreaRail
+            groups={groups.filter((g) => g.area.id !== openGroup.area.id)}
+            breaks={breaks}
+            onArea={openArea}
+            onCard={openFromRail}
           />
-        )}
-      </div>
-      <QuietRail groups={layout.quiet} onOpen={openCard} />
+          <AreaView
+            key={openGroup.area.id}
+            group={{
+              ...openGroup,
+              cards: rankCards(openGroup.cards, { lens, user, acknowledged }),
+            }}
+            user={user}
+            lead={snapshot.lead}
+            selectedId={panelCard?.id ?? null}
+            onOpen={openCard}
+            onClaim={onClaim}
+            onRelease={onRelease}
+          />
+          {detail}
+        </div>
+      ) : (
+        <div className="th-canvas__main">
+          {layout.active.length === 0 ? (
+            <p className="th-canvas__empty">All quiet.</p>
+          ) : (
+            <div className="th-grid" aria-label="Team canvas">
+              {layout.active.map((g) => (
+                <AreaTile
+                  key={g.area.id}
+                  group={g}
+                  hero={layout.hero}
+                  lens={lens}
+                  user={user}
+                  now={now}
+                  onOpen={openCard}
+                  onOpenArea={(group) => openArea(group.area.id)}
+                />
+              ))}
+            </div>
+          )}
+          {detail}
+        </div>
+      )}
+      {!openGroup && <QuietRail groups={layout.quiet} onOpen={openCard} onOpenArea={openArea} />}
       {footer}
     </div>
   );

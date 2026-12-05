@@ -24,6 +24,7 @@ from teamhub_shared.models import (
     LiveEvent,
     OnCallSlot,
     ValidationRun,
+    Workstream,
 )
 from teamhub_shared.queries import FakeQueryResolver, QueryResolver
 
@@ -125,6 +126,57 @@ class Store(ABC):
             live_payload=payload,
         )
         return slots
+
+    # --- workstreams (ownership) ------------------------------------------------------------------
+
+    @abstractmethod
+    async def list_workstreams(self, team: str) -> list[Workstream]:
+        """In definition order: the first workstream of an area is its default."""
+
+    @abstractmethod
+    async def _write_workstream(self, ws: Workstream, position: int | None = None) -> None:
+        """Insert or replace. ``position`` keeps the definition order; None keeps the current."""
+
+    async def get_workstream(self, team: str, ws_id: str) -> Workstream | None:
+        return next((w for w in await self.list_workstreams(team) if w.id == ws_id), None)
+
+    async def define_workstreams(
+        self, team: str, workstreams: list[Workstream], actor: str
+    ) -> list[Workstream]:
+        """Set the team's workstreams. Existing owners stay unless the definition names one."""
+        current = {w.id: w for w in await self.list_workstreams(team)}
+        for i, ws in enumerate(workstreams):
+            old = current.get(ws.id)
+            if old is not None and ws.owner is None:
+                ws = ws.model_copy(update={"owner": old.owner, "claimed_at": old.claimed_at})
+            await self._write_workstream(ws.model_copy(update={"team": team}), position=i)
+        payload = {"team": team, "ids": [w.id for w in workstreams]}
+        await self.emit(
+            CanvasEvent(team=team, type="workstreams.defined", actor=actor, payload=payload),
+            live_payload=payload,
+        )
+        return await self.list_workstreams(team)
+
+    async def set_owner(
+        self, ws: Workstream, owner: str | None, *, actor: str, change: str
+    ) -> Workstream:
+        """Record a new owner (claim, release, undo) and tell the team."""
+        previous = ws.owner
+        ws = ws.model_copy(
+            update={"owner": owner, "claimed_at": datetime.now(UTC) if owner else None}
+        )
+        await self._write_workstream(ws)
+        await self.emit(
+            CanvasEvent(
+                team=ws.team,
+                type=f"workstream.{change}",
+                actor=actor,
+                subject_id=ws.id,
+                payload={"owner": owner, "previous_owner": previous},
+            ),
+            live_payload={"workstream": ws.model_dump(mode="json"), "previous_owner": previous},
+        )
+        return ws
 
     # --- edits ------------------------------------------------------------------------------------
 
@@ -250,6 +302,7 @@ class MemoryStore(Store):
         self.inbox: dict[str, InboxItem] = {}
         self.event_log: list[CanvasEvent] = []
         self.validation_runs: list[ValidationRun] = []
+        self.workstreams: dict[tuple[str, str], tuple[int, Workstream]] = {}
         self._lock = asyncio.Lock()
 
     async def list_cards(
@@ -296,6 +349,18 @@ class MemoryStore(Store):
 
     async def _write_on_call(self, team: str, slots: list[OnCallSlot]) -> None:
         self.on_call[team] = slots
+
+    async def list_workstreams(self, team: str) -> list[Workstream]:
+        rows = [v for (t, _), v in self.workstreams.items() if t == team]
+        return [w for _, w in sorted(rows, key=lambda r: r[0])]
+
+    async def _write_workstream(self, ws: Workstream, position: int | None = None) -> None:
+        key = (ws.team, ws.id)
+        if position is None:
+            position = (
+                self.workstreams[key][0] if key in self.workstreams else len(self.workstreams)
+            )
+        self.workstreams[key] = (position, ws)
 
     async def _write_edit(self, edit: CanvasEdit) -> None:
         self.edits[edit.id] = edit
@@ -373,6 +438,7 @@ class MemoryStore(Store):
         self.inbox.clear()
         self.event_log.clear()
         self.validation_runs.clear()
+        self.workstreams.clear()
 
 
 _store: Store = MemoryStore()

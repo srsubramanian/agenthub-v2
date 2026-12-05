@@ -1,5 +1,6 @@
 """Builds the single-screen canvas snapshot for one team."""
 
+from teamhub_shared.config import get_settings
 from teamhub_shared.models import (
     AREA_LABELS,
     AreaInfo,
@@ -13,6 +14,7 @@ from teamhub_shared.parts import SparklinePart, StatPart, TextPart
 from teamhub_shared.queries import QueryResolver
 
 from teamhub_api.editing import viewer_cards
+from teamhub_api.ownership import card_workstream, team_lead, team_workstreams
 from teamhub_api.store import Store, sort_cards
 
 QUIET = Briefing(headline="All quiet. Nothing needs the team right now.")
@@ -54,6 +56,12 @@ def briefing_from(cards: list[Card]) -> Briefing:
 async def build_snapshot(store: Store, team: str, viewer: str | None = None) -> CanvasSnapshot:
     """The team's canvas as ``viewer`` sees it: team cards plus the viewer's own kept edits."""
     cards = sort_cards([c for c in await viewer_cards(store, team, viewer) if not c.hidden])
+    workstreams = await team_workstreams(store, team)
+
+    def placed(card: Card) -> Card:
+        ws = card_workstream(card, workstreams)
+        return card.model_copy(update={"workstream": ws.id}) if ws else card
+
     my_edits = (
         await store.list_edits(team, author=viewer, statuses={EditStatus.kept}) if viewer else []
     )
@@ -62,9 +70,16 @@ async def build_snapshot(store: Store, team: str, viewer: str | None = None) -> 
         team_name=await store.team_name(team),
         briefing=briefing_from(cards),
         on_call=await store.get_on_call(team),
-        areas=[AreaInfo(id=a, label=label) for a, label in AREA_LABELS.items()],
-        cards=[resolve_refs(c, store.resolver) for c in cards if c.kind != CardKind.briefing],
+        areas=[
+            AreaInfo(id=a, label=label, workstreams=[w for w in workstreams if w.area == a])
+            for a, label in AREA_LABELS.items()
+        ],
+        cards=[
+            placed(resolve_refs(c, store.resolver)) for c in cards if c.kind != CardKind.briefing
+        ],
         viewer=viewer,
         my_edits=my_edits,
         notes=await store.list_notes(team),
+        lead=team_lead(team),
+        break_in_urgency=get_settings().break_in_urgency,
     )

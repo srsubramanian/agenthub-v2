@@ -1,4 +1,12 @@
-import type { CanvasEdit, CanvasSnapshot, Card, CardNote, LiveEvent, Selection } from "./types";
+import type {
+  CanvasEdit,
+  CanvasSnapshot,
+  Card,
+  CardNote,
+  LiveEvent,
+  Selection,
+  Workstream,
+} from "./types";
 
 // The portal shell will supply an SSO token; until then the X-Teamhub-User header stands in.
 const who = (user: string) => ({ "X-Teamhub-User": user });
@@ -50,6 +58,18 @@ export function addNote(
     method: "POST",
     body: JSON.stringify({ text }),
   });
+}
+
+/** Claim an unowned workstream (takes effect at once), or release one ("undo"). */
+export function setWorkstreamOwner(
+  apiBase: string,
+  team: string,
+  wsId: string,
+  user: string,
+  command: "claim" | "release",
+): Promise<Workstream> {
+  const url = `${apiBase}/v1/teams/${encodeURIComponent(team)}/workstreams/${encodeURIComponent(wsId)}/${command}`;
+  return send(url, user, command);
 }
 
 /** Ask the canvas assistant for a change. Returns a private preview (or a review request). */
