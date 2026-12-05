@@ -23,6 +23,10 @@ Code both processes use: data models, connectors, the audit helper and config. N
 - `connectors/`: one module per system of record. `base.py` defines read-only protocols;
   `fake.py` holds in-memory fakes for tests and local runs. Real connectors (Jira, CI/CD, change
   management, test results, alerting, Snowflake) are added once the systems of record are confirmed.
+- `tools.py`: the tool gateway. `CATALOG` of named, read-only tools with typed arguments and typed
+  results; `AgentTools.call` allows only an agent's listed tools, drops unknown fields, redacts
+  cardholder data and credentials, returns `Source` citations and audits every call
+  (`tool.call`, `tool.refused`, `tool.failed`, `tool.redacted`). Never add a tool that writes.
 - `audit.py`: `record(actor, action, thread_id, detail)`. Every agent read, conclusion and proposal
   goes through it. Append-only.
 - `config.py`: `Settings` from env vars prefixed `TEAMHUB_`.

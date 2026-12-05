@@ -1,10 +1,13 @@
 """Claude writes the words on agent cards; the rules still decide the card."""
 
 from langgraph.checkpoint.memory import InMemorySaver
+from teamhub_agents.context import context_for
 from teamhub_agents.graphs import briefing, release
+from teamhub_agents.specs import BY_NAME
 from teamhub_shared import audit
 from teamhub_shared.connectors.fake import demo_systems
 from teamhub_shared.llm import LLMError
+from teamhub_shared.models import AgentName
 
 
 class FakeLLM:
@@ -30,7 +33,9 @@ CFG = {"configurable": {"thread_id": "CHG-1042"}}
 
 
 def _release(llm):
-    graph = release.build_graph(demo_systems(), llm).compile(checkpointer=InMemorySaver())
+    graph = release.build_graph(
+        context_for(BY_NAME[AgentName.release], demo_systems(), llm=llm)
+    ).compile(checkpointer=InMemorySaver())
     return graph.invoke({"team": "payments-core", "thread_id": "CHG-1042"}, CFG)
 
 
@@ -72,7 +77,9 @@ def test_long_words_are_clipped_to_the_card_frame():
 
 
 def test_briefing_uses_the_model_too():
-    graph = briefing.build_graph(demo_systems(), FakeLLM()).compile(checkpointer=InMemorySaver())
+    graph = briefing.build_graph(
+        context_for(BY_NAME[AgentName.briefing], demo_systems(), llm=FakeLLM())
+    ).compile(checkpointer=InMemorySaver())
     cfg = {"configurable": {"thread_id": "briefing:payments-core:2026-12-05"}}
     out = graph.invoke(
         {"team": "payments-core", "thread_id": "briefing:payments-core:2026-12-05"}, cfg

@@ -1,6 +1,7 @@
 # Specialist agents: a router, narrow specialists and one orchestrator
 
-Status: step 1 of the build order (the agent contract) is built; the rest is design
+Status: steps 1 and 2 of the build order are built (the agent contract; the tool gateway over
+connector tools). MCP servers behind the gateway and the rest are design
 (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
@@ -356,9 +357,12 @@ Small PRs, each with tests and green CI, all on demo data:
    from specs, the spec check, `spec.loaded`, `spec.refused`, `agent_version` and `cause` on every
    audit record of a wake. Card kinds, areas and review actions are enforced; `tools`, `asks`,
    `answers` and `emits` are declared but empty until their steps land.
-2. **Tools:** gateway, catalog, allowlist and pin, connector tools; Release and Briefing move to
-   `ctx.tools`. An MCP tool source with a small fake read-only MCP server on demo data, to prove
-   the three locks before any real server is chosen.
+2. **Tools (built, connector tools):** gateway, catalog, per-agent allowlist, typed arguments,
+   trimmed and redacted results, citations, audit; Release and Briefing read through `ctx.tools`.
+   A failed tool fails the wake, which is retried, so unknown is never read as good; keeping the
+   last known facts with a notice comes with Ops watch.
+   **Still to build:** the MCP tool source with a small fake read-only MCP server on demo data,
+   the schema pin and call timeouts.
 3. **Questions:** catalog, in-process bus, `recent_changes` and `release_status` on Release.
 4. **Ops watch** on demo alerts: alert card, asks `recent_changes`, eval, `make event E=alert`.
 5. **Incident orchestrator:** emitted events, correlation rule, incident card, card folding, story

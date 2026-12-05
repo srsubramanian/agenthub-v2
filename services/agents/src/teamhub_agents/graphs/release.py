@@ -16,8 +16,6 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from teamhub_shared import audit
-from teamhub_shared.connectors.fake import FakeSystems
-from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import (
     AgentName,
     Area,
@@ -30,6 +28,7 @@ from teamhub_shared.models import (
     Source,
 )
 
+from teamhub_agents.context import AgentContext
 from teamhub_agents.wording import reword
 
 AGENT = AgentName.release
@@ -101,10 +100,12 @@ def _apply(event: HubEvent) -> tuple[str | None, Signal | None, str, str]:
     return None, None, f"{event.type}", "neutral"
 
 
-def build_graph(systems: FakeSystems, llm: ClaudeJSON | None = None):
+def build_graph(ctx: AgentContext):
+    llm = ctx.llm
+
     def gather(state: ReleaseState) -> ReleaseState:
         thread = state["thread_id"]
-        changes = [c for c in systems.upcoming_changes(state["team"]) if c.id == thread]
+        changes = [c for c in ctx.tools.call("change.upcoming", thread).items if c.id == thread]
         change = changes[0].model_dump(mode="json") if changes else None
         signals: dict[str, Signal] = dict(state.get("signals") or {})
         history = list(state.get("history") or [])
@@ -115,7 +116,7 @@ def build_graph(systems: FakeSystems, llm: ClaudeJSON | None = None):
             # Baseline from the CI connector: the latest finished run on the change's branch.
             runs = [
                 r
-                for r in systems.recent_runs(state["team"])
+                for r in ctx.tools.call("ci.recent_runs", thread).items
                 if r.branch == change["branch"] and r.finished_at and r.status != "running"
             ]
             for run in sorted(runs, key=lambda r: r.finished_at)[-1:]:

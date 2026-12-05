@@ -33,6 +33,15 @@ class PipelineSource(Protocol):
     def recent_runs(self, team: str, hours: int = 24) -> list[PipelineRun]: ...
 
 
+class Alert(BaseModel):
+    id: str
+    team: str
+    severity: str = "sev3"  # sev1 (worst) to sev4
+    title: str = ""
+    service: str | None = None
+    since: datetime | None = None
+
+
 class AlertSource(Protocol):
     def open_alerts(self, team: str) -> list[dict[str, Any]]: ...
 

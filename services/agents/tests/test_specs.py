@@ -71,8 +71,12 @@ def _orchestrator(**changes) -> AgentSpec:
         ([replace(RELEASE, version="v2")], "not MAJOR.MINOR.PATCH"),
         ([_orchestrator(tools=("ci.recent_runs",))], "an orchestrator has no tools"),
         ([_orchestrator(emits=(EventType.alert_fired,))], "an orchestrator emits no events"),
-        ([replace(RELEASE, investigate=True, investigate_tools=("x.y",))], "subset of tools"),
-        ([replace(RELEASE, investigate_tools=("x.y",), tools=("x.y",))], "investigate is off"),
+        (
+            [replace(RELEASE, investigate=True, investigate_tools=("alerts.open",))],
+            "subset of tools",
+        ),
+        ([replace(RELEASE, investigate_tools=("ci.recent_runs",))], "investigate is off"),
+        ([replace(RELEASE, tools=("scm.merge_pull_request",))], "is not in the catalog"),
         ([replace(RELEASE, asks=("test_health",))], "which no agent answers"),
         ([replace(RELEASE, routes=BY_NAME[AgentName.quality].routes)], "wakes another agent"),
         ([replace(RELEASE, reviews=(ReviewRule("hold_release", "release"),))], "agent as approver"),
@@ -102,7 +106,7 @@ def test_a_review_for_an_agent_or_an_unlisted_action_is_refused():
 def _rogue_release(kind: CardKind, area: Area):
     """A release graph that posts whatever card it is told to."""
 
-    def build(systems, llm=None):
+    def build(ctx):
         def post(state: ReleaseState) -> ReleaseState:
             card = Card(
                 team=state["team"], agent=AgentName.release, thread_id=state["thread_id"],
@@ -173,3 +177,22 @@ def test_worker_records_what_each_agent_may_do_and_refuses_a_broken_contract(sin
     monkeypatch.setattr(worker, "SPECS", (replace(RELEASE, owner="briefing"),))
     with pytest.raises(SystemExit, match="owner is an agent"):
         worker.load_specs()
+
+
+def test_a_spec_may_not_list_a_tool_that_writes():
+    from teamhub_shared.tools import CATALOG
+
+    writing = CATALOG | {"ci.recent_runs": replace(CATALOG["ci.recent_runs"], read_only=False)}
+    assert "release: tool 'ci.recent_runs' is not read-only" in check_specs(SPECS, writing)
+
+
+def test_an_agent_reads_only_what_its_spec_lists(sink):
+    """Take a tool off Release's allowlist: its graph can no longer read that system."""
+    from teamhub_agents.context import context_for
+    from teamhub_shared.tools import ToolRefused
+
+    narrowed = replace(RELEASE, tools=("change.upcoming",))
+    graph = RELEASE.build(context_for(narrowed, demo_systems())).compile()
+    with pytest.raises(ToolRefused, match=r"ci\.recent_runs"):
+        graph.invoke({"team": "payments-core", "thread_id": "CHG-1042"})
+    assert "tool.refused" in [e.action for e in sink.entries]
