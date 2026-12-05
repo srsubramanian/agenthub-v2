@@ -415,9 +415,8 @@ interface, with the default named here.
 3. ~~Who owns the incident card.~~ **Decided (subra, 2026-12-05):** the orchestrator; the Ops
    watch alert card folds into a link; the Release card stays and links.
 4. **Correlation rule numbers:** sev1 and sev2 only, 120 minutes. Tuned in shadow mode.
-5. **Owner per agent** (the `owner` field) and **approvers** for `page_owner` and
-   `suggest_rollback`. Part of the existing "approvers per review type" decision; a config default
-   until then.
+5. **Owner per agent** (the `owner` field) and the approver for `page_owner`. `suggest_rollback`
+   is decided (2026-12-05): the affected team's on-call lead (`teamhub_shared.approvers`).
 6. **Which MCP servers**, starting with source control and CI (Bitbucket Cloud or Data Center,
    Pipelines or another CI). Part of the existing "systems of record" decision.
 7. **Briefing as a pure asker** (no tools of its own): proposed, after the specialists it would

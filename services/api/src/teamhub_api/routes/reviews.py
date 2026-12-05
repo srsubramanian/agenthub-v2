@@ -117,7 +117,12 @@ async def request_review(thread_id: str, body: AgentReview, store: StoreDep) -> 
         body.agent,
         "review.requested",
         thread_id,
-        {"action": req.action, "approver": req.approver, "inbox_id": item.id},
+        {
+            "action": req.action,
+            "approver": req.approver,
+            "approver_role": req.approver_role,
+            "inbox_id": item.id,
+        },
     )
     await store.notify_review(body.team, "review.requested", item)
     return item

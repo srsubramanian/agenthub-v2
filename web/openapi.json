@@ -4119,6 +4119,18 @@
             "title": "Approver",
             "description": "Named person who must approve"
           },
+          "approver_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approver Role",
+            "description": "Why it is them: release_manager, on_call_lead or incident_lead (teamhub_shared.approvers); None when the action has no decided route"
+          },
           "draft": {
             "additionalProperties": true,
             "type": "object",

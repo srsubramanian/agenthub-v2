@@ -143,7 +143,7 @@ needs its own deny rules. Review changes to any `CLAUDE.md` in PRs and keep this
 ## Open decisions (do not assume)
 
 Systems of record, pilot team, agent runtime (self-hosted LangGraph vs LangSmith Agent Server),
-portal shell vs standalone, approvers per review type, brain owners, change-risk scoring, Snowflake
-skills, whether a shared edit needs the card owner's approval, how each system delivers events,
-artifact retention. Ask before baking any of these into code; keep them behind config or connector
+portal shell vs standalone, where approver role holders come from (routing by review type is
+decided: `teamhub_shared.approvers`), brain owners, change-risk scoring, Snowflake skills, whether
+a shared edit needs the card owner's approval, how each system delivers events, artifact retention. Ask before baking any of these into code; keep them behind config or connector
 interfaces. Each design doc ends with its own open decisions.

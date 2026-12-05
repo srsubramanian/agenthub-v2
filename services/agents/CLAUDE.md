@@ -90,6 +90,11 @@ posts them. Builders take `build_graph(ctx)`.
   decision delivered by the hub as a `ReviewDecided` event. `dispatch._resume` refuses a decision
   that is not from the hub, not by the named approver, or not for the draft now open; keep those
   checks. `approver` is always a hub user, never an agent name.
+- **Who approves comes from `teamhub_shared.approvers`, never from the graph.** Call
+  `approver_for(action, team, shifts=...)` and pass both `approver` and `approver_role` to the
+  `ReviewRequest`. Holds go to the release manager, rollbacks to the affected team's on-call lead,
+  status-page updates to the incident lead. A new review action needs a route there first:
+  `check_specs` and `review_problem` refuse a review whose action or role is not routed.
 - **Rules decide, Claude words.** Urgency, kind, gates, sources, owner and the review come from
   `decide`, which stays deterministic and tested. `write` may only change title, `why` and add one
   summary text part, and must fall back to the rules' words on any failure. Never let model output

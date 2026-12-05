@@ -12,7 +12,7 @@ scenarios:
     expect:
       cards: {release: {kind: go_no_go, urgency: [40, 60], title_ends: on track}}
       reviews: {CHG-1042: none}
-  - name: red build drafts a hold for the change approver
+  - name: red build drafts a hold for the release manager
     steps:
       - {event: build_passed}
       - {event: build_failed}
@@ -20,7 +20,7 @@ scenarios:
       cards:
         release: {kind: release_slipping, urgency: [80, 90], why_contains: integration tests}
       reviews:
-        CHG-1042: {action: hold_release, approver: priya.n}
+        CHG-1042: {action: hold_release, approver: dana.k}
   - name: thread remembers the green build when tests fail
     steps:
       - {event: build_passed}

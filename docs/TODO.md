@@ -61,9 +61,10 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 ## Waiting on a decision
 
 - [ ] Real sign-in (SSO): depends on portal shell or standalone.
-- [ ] The executor for approved actions: depends on approvers per review type.
-- [ ] Approver for `suggest_rollback`: today the on-call handle, else `TEAMHUB_DEFAULT_APPROVER`.
-  Part of approvers per review type.
+- [ ] The executor for approved actions: approvers per review type are decided and routed
+  (`teamhub_shared.approvers`); the executor itself is still to build.
+- [ ] Where approver role holders come from in production (directory, PagerDuty, ServiceNow), and
+  who approves `page_on_call`.
 
 ## Done
 

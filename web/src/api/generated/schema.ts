@@ -1654,6 +1654,11 @@ export interface components {
              * @description Named person who must approve
              */
             approver: string;
+            /**
+             * Approver Role
+             * @description Why it is them: release_manager, on_call_lead or incident_lead (teamhub_shared.approvers); None when the action has no decided route
+             */
+            approver_role?: string | null;
             /** Draft */
             draft: {
                 [key: string]: unknown;

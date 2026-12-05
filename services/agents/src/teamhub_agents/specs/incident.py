@@ -14,7 +14,7 @@ from teamhub_agents.spec import AgentSpec, ReviewRule, Route
 SPEC = AgentSpec(
     name=AgentName.incident,
     kind="orchestrator",
-    version="1.1.0",
+    version="1.2.0",
     status="live",
     thread_kind="incident",
     build=incident.build_graph,
@@ -35,7 +35,7 @@ SPEC = AgentSpec(
     announces={EventType.incident_suspected: EventType.incident_opened},
     card_kinds=(CardKind.incident,),
     areas=(Area.production_health,),
-    reviews=(ReviewRule("suggest_rollback", "the on-call person, else the default approver"),),
+    reviews=(ReviewRule("suggest_rollback", "the affected team's on-call lead"),),
     prompt="card_wording.md",
     eval="incident.yaml",
 )

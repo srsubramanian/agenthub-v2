@@ -19,6 +19,8 @@ paths:
 - **State changes go through a Review.** The agent drafts the action, calls LangGraph `interrupt()`
   with a `ReviewRequest` (named approver, action, draft, response schema), and only acts after the
   resumed `Command` carries an approval. Rejections and edits are recorded.
+- **Agents never pick their approver.** It comes from `teamhub_shared.approvers` by review action
+  (decided 2026-12-05), with `approver_role` set on the `ReviewRequest`.
 - **Agents never approve.** The approver is a named hub user, never an agent. No agent code creates
   a `ReviewDecision` or decides a review, its own or another agent's. A decision reaches a paused
   run only from the hub, after the hub checked that the signed-in person is the named approver.

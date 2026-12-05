@@ -14,6 +14,8 @@ systems of record; those belong to the agent workers.
   claims an unowned one (`/claim`, at once; the lead in `TEAMHUB_TEAM_LEADS` gets an inbox notice
   and can `/release` it). Sharing an edit to a card in someone else's workstream is refused (403).
 - `routes/parts.py`: `/v1/catalog/parts` and `/v1/catalog/queries`, so agents can learn the catalog.
+- Chat-requested reviews get their approver from `teamhub_shared.approvers` (the team's on-call
+  schedule from the store, then config), not from the card owner; only paging still uses the owner.
 - `routes/reviews.py`: `/v1/reviews/{thread_id}/decision`: only the named approver decides. Assistant
   reviews resume in the API; agent reviews go back to the worker as a `ReviewDecided` event.
   Internal: `PUT|DELETE /v1/reviews/{thread_id}/request` (worker asks for or withdraws a review; one

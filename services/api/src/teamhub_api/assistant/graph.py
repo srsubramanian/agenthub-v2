@@ -14,6 +14,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from teamhub_shared import audit
+from teamhub_shared.approvers import approver_for
 from teamhub_shared.editing import apply_ops
 from teamhub_shared.edits import RequestAction, Selection, parse_ops
 from teamhub_shared.models import AgentName, Card, ReviewDecision, ReviewRequest
@@ -31,7 +32,7 @@ class AskState(TypedDict, total=False):
     selection: dict[str, Any] | None
     context: dict[str, Any]
     cards: dict[str, dict[str, Any]]  # cards in scope, by ID (JSON)
-    default_approver: str
+    on_call: list[dict[str, Any]]  # the team's on-call schedule, for approver routing
     raw: dict[str, Any]
     model: str
     summary: str
@@ -68,9 +69,16 @@ def build_graph(model: EditModel) -> StateGraph:
         if action is not None:
             card = cards[action.card_id]
             review_card_id = card.id
+            approver = approver_for(
+                action.action.value,
+                card.team,
+                shifts=state.get("on_call") or [],
+                card_owner=card.owner,
+            )
             review = ReviewRequest(
                 action=action.action.value,
-                approver=card.owner or state["default_approver"],
+                approver=approver.handle,
+                approver_role=approver.role,
                 draft={
                     "card_id": card.id,
                     "thread_id": card.thread_id,
