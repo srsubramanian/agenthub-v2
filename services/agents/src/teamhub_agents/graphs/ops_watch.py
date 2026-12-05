@@ -384,7 +384,11 @@ def answer_open_alerts(
         first = next((s for s in shifts if s.role.lower() == "primary"), None) or next(
             iter(shifts), None
         )
-        on_call = OnCallSummary(name=first.person, handle=first.handle) if first else None
+        on_call = (
+            OnCallSummary(name=first.person, handle=first.handle, role=first.role)
+            if first
+            else None
+        )
     except ToolFailed:
         pass
     return OpenAlerts(

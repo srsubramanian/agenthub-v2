@@ -27,8 +27,15 @@ class Settings(BaseSettings):
     # Apply migrations/*.sql at API start-up. Fine locally; production runs them as a deploy step.
     auto_migrate: bool = True
     migrations_dir: str = "migrations"
-    # Who approves a real-world action asked for on the canvas when the card has no owner. Who
-    # approves which review type is an open decision; keep it in config until it is settled.
+    # Who approves which review (teamhub_shared.approvers, decided 2026-12-05): release holds go to
+    # the release manager, rollbacks to the affected team's on-call lead, status-page updates to
+    # the incident lead. The two on-call roles come from the on-call schedule first; these settings
+    # name role holders the schedule doesn't. Where role holders come from in production is open.
+    release_manager: str | None = None
+    on_call_leads: dict[str, str] = {}  # team -> handle, e.g. {"payments-core": "priya.n"}
+    incident_leads: dict[str, str] = {}  # team -> handle
+    # Stands in when nobody holds the role (the audit log marks it a fallback), and approves
+    # actions with no decided route (paging) when the card has no owner.
     default_approver: str = "release-manager"
     # The investigate step's budget per run (docs/specialist-agents.md, section 2a). 0 calls = off.
     investigate_max_calls: int = 6

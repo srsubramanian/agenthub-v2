@@ -217,8 +217,10 @@ These are not decided. Each will be asked one at a time before the step that nee
    on-call.
 3. **How events reach the hub:** native EventBridge integrations, webhooks into a small receiver, or
    polling, per system.
-4. **Approvers per review type:** hold release, page, rollback suggestion, brain fact, recipe change,
-   local run. Today a config default approver is used when a card has no owner.
+4. ~~Approvers per review type.~~ **Decided (subra, 2026-12-05):** release holds go to the release
+   manager, rollbacks to the affected team's on-call lead, status-page updates to the incident lead
+   (`teamhub_shared.approvers`). Still open: paging, brain facts, recipe changes, local runs, and
+   where role holders come from in production.
 5. **Agent runtime:** self-hosted LangGraph on ECS vs LangSmith Agent Server. Triggers and threads
    above work with either.
 6. **Shadow mode length** and who signs off that cards can go to the main canvas.

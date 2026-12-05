@@ -8,7 +8,10 @@
   in `teamhub_agents.routing.event_patterns()` targets one SQS queue (with a dead-letter queue after
   5 receives); the worker service runs `worker --listen` and reads it
   (`TEAMHUB_EVENTS_QUEUE_URL`). API task role: `events:PutEvents` on the bus only. Worker task role:
-  `sqs:ReceiveMessage`, `sqs:DeleteMessage` on the queue. Schedules (08:00 briefing, hourly release
+  `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:ChangeMessageVisibility` on the queue. The worker
+  service may run more than one task (a standard queue is fine): runs take a per-thread lock in
+  Aurora and keep their results in `agent_outbox`. Set the queue's visibility timeout above the
+  30-second thread wait plus the longest run (2 minutes is a safe start). Schedules (08:00 briefing, hourly release
   check) stay in EventBridge Scheduler and start `worker --agent <name> --team <team>`.
 - **Aurora PostgreSQL**: cards, inbox items, LangGraph checkpoints, Postgres Store (long-term memory),
   audit log. **OpenSearch**: search over the brain.

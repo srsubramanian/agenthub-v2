@@ -46,8 +46,9 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 - [ ] Investigate step: measure and cap tokens per run (today: calls, seconds and result size),
   and try it against a real model on demo data before the pilot.
 - [ ] Accept events only for known teams (one team today; `team` comes from the event).
-- [ ] Emitted events live in the dispatcher's memory during a chain. Retried on redelivery today;
-  move them to an outbox table or the bus when the worker runs as more than one instance.
+- [x] Emitted events live in the dispatcher's memory during a chain. Now kept in the worker's
+  outbox (`agent_outbox`) with the run's card and review, and delivered until they land; a thread
+  runs one wake at a time (`docs/event-layer.md`, "More than one worker").
 
 ## Medium
 
@@ -61,9 +62,10 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 ## Waiting on a decision
 
 - [ ] Real sign-in (SSO): depends on portal shell or standalone.
-- [ ] The executor for approved actions: depends on approvers per review type.
-- [ ] Approver for `suggest_rollback`: today the on-call handle, else `TEAMHUB_DEFAULT_APPROVER`.
-  Part of approvers per review type.
+- [ ] The executor for approved actions: approvers per review type are decided and routed
+  (`teamhub_shared.approvers`); the executor itself is still to build.
+- [ ] Where approver role holders come from in production (directory, PagerDuty, ServiceNow), and
+  who approves `page_on_call`.
 
 ## Done
 

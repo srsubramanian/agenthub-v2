@@ -34,6 +34,8 @@ from teamhub_shared.tools import ApiEventHistory
 
 from teamhub_agents.context import context_for
 from teamhub_agents.dispatch import Dispatcher, checkpoint_config
+from teamhub_agents.effects import EffectLog, MemoryEffectLog, PostgresEffectLog
+from teamhub_agents.leases import Leases, MemoryLeases, PostgresLeases
 from teamhub_agents.ledger import MemoryWakeLedger, PostgresWakeLedger, WakeLedger
 from teamhub_agents.outbox import ApiOutbox, MemoryOutbox, Outbox
 from teamhub_agents.registry import REGISTRY
@@ -86,6 +88,17 @@ def wake_ledger() -> Iterator[WakeLedger]:
     yield PostgresWakeLedger(settings.database_url) if settings.database_url else MemoryWakeLedger()
 
 
+@contextmanager
+def delivery() -> Iterator[tuple[EffectLog, Leases]]:
+    """The outbox and the thread leases: Postgres when TEAMHUB_DATABASE_URL is set, so several
+    workers can share the queue safely; memory (one worker) otherwise."""
+    settings = get_settings()
+    if settings.database_url:
+        yield PostgresEffectLog(settings.database_url), PostgresLeases(settings.database_url)
+    else:
+        yield MemoryEffectLog(), MemoryLeases()
+
+
 def load_specs() -> None:
     """Refuse to start on a broken agent contract, and record what each agent is allowed to do."""
     problems = check_specs(SPECS)
@@ -131,6 +144,8 @@ def listen(dispatcher: Dispatcher, source: EventSource, once: bool = False) -> N
         except httpx.HTTPError as exc:
             log.warning("event source unreachable (%s); retrying in 3s", exc)
             time.sleep(3)
+        # Results a lost or failed delivery left in the outbox, from this worker or another.
+        dispatcher.deliver_pending()
         if once:
             return
 
@@ -163,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     outbox: Outbox = ApiOutbox(args.post_to) if args.post_to else MemoryOutbox()
     if args.listen or args.event:
         settings = get_settings()
-        with persistence() as checkpointer, wake_ledger() as ledger:
+        with (
+            persistence() as checkpointer,
+            wake_ledger() as ledger,
+            delivery() as (effects, leases),
+        ):
             load_specs()
             dispatcher = Dispatcher(
                 systems_for=systems_for,
@@ -173,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
                 llm=make_llm(settings),  # None = the rules write the cards' words
                 history=ApiEventHistory(args.post_to) if args.post_to else None,
                 mcp=mcp_servers(),
+                effects=effects,
+                leases=leases,
             )
             if args.event:
                 results = dispatcher.handle(read_event(args.event))

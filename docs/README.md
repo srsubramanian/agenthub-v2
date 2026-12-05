@@ -13,7 +13,7 @@ status line and the table below in the same PR.
 | Doc | What it covers | Built | Still design |
 | --- | --- | --- | --- |
 | [ambient-agents.md](ambient-agents.md) | Where the agents are and the order of next steps | Briefing, Release and Ops watch agents on demo data, with Claude wording, woken by events | Real data, Quality, Knowledge, feedback loop |
-| [event-layer.md](event-layer.md) | How events wake agents: `HubEvent`, routes, wake ledger | Local event layer on demo data: events API, routing, wake ledger, Release agent reacting live | Adapters for real systems, EventBridge and SQS deployment, debounce |
+| [event-layer.md](event-layer.md) | How events wake agents: `HubEvent`, routes, wake ledger, more than one worker | Local event layer on demo data: events API, routing, wake ledger, Release agent reacting live; one run at a time per thread and an outbox for run results, so several workers can share the queue | Adapters for real systems, EventBridge and SQS deployment, debounce |
 | [specialist-agents.md](specialist-agents.md) | The agent contract: per-agent tool allowlists and MCP, questions between agents, the incident orchestrator, card ownership, evals | `AgentSpec` per agent, spec check, dispatcher enforcement of card kinds, areas and reviews; tool gateway with per-agent allowlists over connector tools and MCP servers (pinned, read-only; demo source-control server); typed questions between agents; Ops watch; the incident orchestrator (one incident card, rollback suggestion as a Review); the investigate step (cited findings as a labelled hint); the eval harness in CI | Real MCP servers, question contract evals, runs against a real model |
 | [brain-schema.md](brain-schema.md) | How the hub remembers what people teach it | Nothing | All of it |
 | [claude-locally.md](claude-locally.md) | Bedrock in production, Anthropic API for local testing | `teamhub_shared.llm`, canvas assistant, card wording | |
@@ -30,8 +30,12 @@ the reference (`teamhub_shared.parts`, `teamhub_shared.edits`, `services/api/...
 
 Do not bake these into code; keep them behind config or an interface and ask first.
 
-- Where test results live, the on-call and paging tool, and how each system of record delivers events
+- Where test results live, the on-call and paging tool, and how each system of record delivers
+  events
 - The pilot teams
+- Where approver role holders come from in production (today: the on-call schedule, then
+  `TEAMHUB_RELEASE_MANAGER`, `TEAMHUB_ON_CALL_LEADS`, `TEAMHUB_INCIDENT_LEADS`, then
+  `TEAMHUB_DEFAULT_APPROVER`), and who approves a page (today: the card owner)
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
 - Change-risk scoring, Snowflake skills
 - How the hub runner is packaged and which MDM ships it
@@ -41,8 +45,8 @@ Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as
 the hub inside the existing portal shell; approvers per review type (release manager, on-call lead
 of the affected team, incident lead); the hub runner in packaged Python; Jira for tickets, Jenkins
 for builds and deployments, ServiceNow for change tickets, and CloudWatch or Splunk for alerts; area
-leads own the brain's facts, re-checked every 30 days. The code still routes every review to the
-card owner, else `TEAMHUB_DEFAULT_APPROVER`.
+leads own the brain's facts, re-checked every 30 days. The code routes reviews by type in
+`teamhub_shared.approvers`.
 
 ## Known gaps between the design and the code
 

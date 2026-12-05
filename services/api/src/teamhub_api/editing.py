@@ -7,7 +7,6 @@ words. Undo writes the previous version back as a newer version; history is neve
 
 from fastapi import HTTPException
 from teamhub_shared import audit
-from teamhub_shared.config import get_settings
 from teamhub_shared.editing import apply_ops
 from teamhub_shared.edits import ReviewAction, op_adapter
 from teamhub_shared.models import (
@@ -116,7 +115,7 @@ async def ask(
             "selection": body.selection.model_dump() if body.selection else None,
             "context": build_context(body, in_scope),
             "cards": {c.id: c.model_dump(mode="json") for c in in_scope},
-            "default_approver": get_settings().default_approver,
+            "on_call": [s.model_dump(mode="json") for s in await store.get_on_call(team)],
         }
     )
     edit = edit.model_copy(

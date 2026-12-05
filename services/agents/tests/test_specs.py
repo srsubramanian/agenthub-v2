@@ -100,6 +100,10 @@ def _orchestrator(**changes) -> AgentSpec:
         ([replace(RELEASE, routes=BY_NAME[AgentName.quality].routes)], "wakes another agent"),
         ([replace(RELEASE, reviews=(ReviewRule("hold_release", "release"),))], "agent as approver"),
         (
+            [replace(RELEASE, reviews=(ReviewRule("delete_branch", "someone"),))],
+            "review 'delete_branch' has no approver route",
+        ),
+        (
             [RELEASE, _orchestrator(thread_kind="change", reviews=RELEASE.reviews)],
             "release already drafts 'hold_release' on change threads",
         ),
@@ -115,8 +119,17 @@ def test_check_specs_names_each_broken_rule(specs, expected):
 
 
 def test_a_review_for_an_agent_or_an_unlisted_action_is_refused():
-    ok = ReviewRequest(action="hold_release", approver="priya.n", draft={}, reason="red build")
+    ok = ReviewRequest(
+        action="hold_release",
+        approver="dana.k",
+        approver_role="release_manager",
+        draft={},
+        reason="red build",
+    )
     assert review_problem(RELEASE, ok) is None
+    for role in (None, "on_call_lead"):  # a hold goes to the release manager and nobody else
+        wrong = ok.model_copy(update={"approver_role": role})
+        assert "must go to the release_manager" in review_problem(RELEASE, wrong)
     rollback = ok.model_copy(update={"action": "rollback"})
     assert "not in the spec" in review_problem(RELEASE, rollback)
     assert "agent" in review_problem(RELEASE, ok.model_copy(update={"approver": "ops_watch"}))

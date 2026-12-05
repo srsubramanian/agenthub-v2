@@ -6,12 +6,14 @@ from langgraph.checkpoint.memory import InMemorySaver
 from teamhub_api.assistant.graph import Assistant
 from teamhub_api.deps import set_assistant
 from teamhub_api.main import create_app, seed_demo
+from teamhub_shared.config import get_settings
 
 from .conftest import audit_actions
 
 TEAM = "payments-core"
 PRIYA = {"X-Teamhub-User": "priya.n"}
 SAM = {"X-Teamhub-User": "sam.k"}
+DANA = {"X-Teamhub-User": "dana.k"}
 
 
 class FixedModel:
@@ -180,25 +182,59 @@ async def test_card_numbers_in_a_request_are_refused(client):
     assert res.status_code == 422
 
 
-async def test_real_world_action_becomes_a_review_for_a_named_approver(client, store):
+async def test_real_world_action_becomes_a_review_for_a_named_approver(client, store, monkeypatch):
+    monkeypatch.setattr(get_settings(), "release_manager", "dana.k")
     release = card_by_title(await canvas(client), "Settlement 4.2 at risk")
     edit = await ask(client, "hold the release, main is red", {"card_id": release["id"]}, SAM)
     assert edit["status"] == "review_requested"
-    assert edit["approver"] == "priya.n"  # the card owner
+    assert edit["approver"] == "dana.k"  # the release manager, not the card owner (priya.n)
     assert edit["preview"] == []  # nothing on the canvas changes
-    inbox = (await client.get("/v1/inbox/priya.n")).json()
+    inbox = (await client.get("/v1/inbox/dana.k")).json()
     assert inbox[0]["kind"] == "review" and inbox[0]["status"] == "open"
     assert inbox[0]["thread_id"] == "CHG-1042"
     assert inbox[0]["payload"]["action"] == "hold_release"
+    assert inbox[0]["payload"]["approver_role"] == "release_manager"
 
     decision = {"decision": "approve", "reviewer": "sam.k"}
     url = "/v1/reviews/CHG-1042/decision"
-    assert (await client.post(url, json=decision, headers=SAM)).status_code == 403
-    res = await client.post(url, json=decision, headers=PRIYA)
+    for someone_else in (SAM, PRIYA):  # the card owner cannot approve a hold either
+        assert (await client.post(url, json=decision, headers=someone_else)).status_code == 403
+    res = await client.post(url, json=decision, headers=DANA)
     assert res.json()["status"] == "approved"
-    assert (await client.get("/v1/inbox/priya.n")).json()[0]["status"] == "approved"
+    assert (await client.get("/v1/inbox/dana.k")).json()[0]["status"] == "approved"
     actions = await audit_actions(store)
     assert "assistant.propose" in actions and "review.approve" in actions
+
+
+@pytest.mark.parametrize(
+    ("request_text", "action", "approver", "role"),
+    [
+        # Rollbacks: the affected team's on-call lead, from the on-call schedule (primary).
+        ("roll back the release", "rollback", "priya.n", "on_call_lead"),
+        # Status-page updates: the incident lead (from config here; nobody on the schedule).
+        ("post a status update for this", "post_status_update", "lee.w", "incident_lead"),
+        # Paging has no decided route yet: the card owner, as before.
+        ("page the on-call about this", "page_on_call", "sam.k", None),
+    ],
+)
+async def test_each_review_type_goes_to_its_approver(
+    client, monkeypatch, request_text, action, approver, role
+):
+    monkeypatch.setattr(get_settings(), "incident_leads", {TEAM: "lee.w"})
+    ci = card_by_title(await canvas(client), "Main is red")  # owned by sam.k
+    edit = await ask(client, request_text, {"card_id": ci["id"]}, PRIYA)
+    assert edit["status"] == "review_requested"
+    assert edit["approver"] == approver
+    (item,) = (await client.get(f"/v1/inbox/{approver}")).json()
+    assert item["payload"]["action"] == action
+    assert item["payload"]["approver_role"] == role
+
+
+async def test_nobody_in_the_role_falls_back_to_the_default_approver(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "incident_leads", {})
+    ci = card_by_title(await canvas(client), "Main is red")
+    edit = await ask(client, "post a status update for this", {"card_id": ci["id"]}, PRIYA)
+    assert edit["approver"] == get_settings().default_approver
 
 
 async def test_notes_and_pins_go_straight_to_the_team(client):

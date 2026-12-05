@@ -37,7 +37,9 @@ system of record ──adapter──▶ POST /v1/events ──▶ bus ──▶ 
 | History | `GET /v1/events?team=` | Newest first. Table `hub_events` (migration 0005). |
 | Routing | `teamhub_agents.routing` | The single list of routes, built from the agent specs (`teamhub_agents/specs`). Pure: looks only at the event. `event_patterns()` gives one EventBridge rule per route. |
 | Wake ledger | `teamhub_agents.ledger` | One row per (event key, agent) in `agent_wakes`. Failed wakes can be retried; a wake stuck in `running` for 15 minutes can be taken over. |
-| Dispatcher | `teamhub_agents.dispatch` | Route, dedupe, audit, run, post the card, request or withdraw the review. `ReviewDecided` resumes the paused run instead. |
+| Dispatcher | `teamhub_agents.dispatch` | Route, dedupe, take the thread's lease, audit, run, record the results in the outbox, deliver them. `ReviewDecided` resumes the paused run instead. |
+| Thread leases | `teamhub_agents.leases` | One wake at a time per (team, agent, thread). Postgres advisory lock per key; it goes away with a dead worker's connection. |
+| Outbox | `teamhub_agents.effects` | A run's card, review request or withdrawal, and emitted events, kept in `agent_outbox` (migration 0006) until delivered, in the order recorded. |
 | Sources | `teamhub_agents.sources` | `ApiPullSource` (local), `SqsSource` (prod). |
 | Sample events | `teamhub_shared.sample_events` | CLI that fires made-up events at the API. |
 
@@ -90,13 +92,40 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
 - Locally, the pull queue hands each event out once. If the worker dies mid-event, that event is
   lost locally; production redelivers.
 
+## More than one worker
+
+Any number of `worker --listen` processes can read the same queue. Two things make that safe:
+
+- **One run at a time per thread.** Before it runs, a wake takes a lease on its checkpoint key
+  (team, agent, thread): a Postgres advisory lock on the worker's own connection. A second event
+  for the same change ticket waits up to 30 seconds for the first run to finish; if it is still
+  busy, the wake is audited as `wake.busy` and the SQS message comes back 10 seconds later.
+  Different threads, and different agents on the same thread, never wait for each other. If a
+  worker dies, its connection closes and the lock goes with it.
+- **An outbox for what a run produced.** A run's card, its review request or withdrawal, and the
+  events its rules emitted are written to `agent_outbox` in one transaction once they pass the spec
+  checks, and only then delivered. The wake counts as done once they are written. Delivery is
+  retried until it lands, in the order recorded: by the next run on the same thread (before it
+  runs), by a redelivered event, and by a sweep that `worker --listen` makes between polls for
+  anything 30 seconds old. If the same wake ever runs twice, the first recorded results are the
+  ones delivered. After 10 failed tries an effect is audited as `effect.abandoned` and left.
+
+Delivery is harmless to repeat: a card upsert writes a new version of the same card, a review
+`PUT` or `DELETE` lands the same state, and an emitted event is deduped by the wake ledger.
+
+Why not a FIFO queue with the thread as the message group: the lease does the same job on a
+standard queue, works the same in the local pull mode, and does not depend on how EventBridge
+fills in the group ID. Strict order between events of one thread is not
+needed either: the Release agent already keeps the newest news when events arrive out of order.
+
 ## Audit
 
 | Action | Actor | When |
 | --- | --- | --- |
 | `event.received` / `event.duplicate` | the adapter (or the reviewer for `ReviewDecided`) | API accepted an event |
 | `trigger.received` | the agent | a wake started; detail has the event key, type and route |
-| `wake.duplicate`, `wake.skipped`, `wake.failed`, `event.unrouted` | `event-router` | a wake did not run |
+| `wake.duplicate`, `wake.skipped`, `wake.failed`, `wake.busy`, `event.unrouted` | `event-router` | a wake did not run (`wake.busy`: another worker had the thread) |
+| `effect.failed`, `effect.abandoned` | `event-router` | a card, review or emitted event could not be delivered yet; it stays in the outbox (abandoned after 10 tries) |
 | `read`, `conclude`, `propose` | the agent | as before |
 | `tool.call` | the agent | every read through the tool gateway: tool, arguments, result digest, source ids |
 | `tool.refused`, `tool.failed`, `tool.redacted` | `tool-gateway` | not on the allowlist or bad arguments; the system did not answer; sensitive text removed |
@@ -113,13 +142,14 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
 
 One EventBridge bus `teamhub`. The API puts events on it (`TEAMHUB_EVENT_BUS=eventbridge`). One
 rule per route sends matching events to one SQS queue with a dead-letter queue. The worker runs as
-a long-lived ECS service with `worker --listen` and `TEAMHUB_EVENTS_QUEUE_URL`.
+a long-lived ECS service with `worker --listen` and `TEAMHUB_EVENTS_QUEUE_URL`, one task or
+several (see "More than one worker").
 
 Why a queue and a long-lived worker rather than an ECS task per event (the roadmap's first sketch):
 retries and a dead-letter queue come for free, bursts are buffered, and there is no container start
 per build event. `worker --event FILE` still handles a single event, for a RunTask target or for
 debugging. The checkpointer (`PostgresSaver`) and the ledger are in Aurora, so any worker instance
-can pick up any thread.
+can pick up any thread; the thread leases and the outbox are there too.
 
 Systems that cannot publish to EventBridge post to `POST /v1/events` through an adapter, or are
 polled by a small poller that emits the same events. Which one per system is an open decision.

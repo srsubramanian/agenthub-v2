@@ -158,15 +158,16 @@ needs its own deny rules. Review changes to any `CLAUDE.md` in PRs and keep this
 
 ## Open decisions (do not assume)
 
-The test result store and the on-call and paging tool, pilot teams, change-risk scoring, Snowflake
-skills, the hub runner's packaging and MDM, whether a shared edit needs the card owner's approval,
-how each system delivers events, artifact retention. Ask before baking any of these into code; keep
-them behind config or connector interfaces. Each design doc ends with its own open decisions.
+The test result store and the on-call and paging tool, pilot teams, where approver role holders
+come from in production and who approves a page, change-risk scoring, Snowflake skills, the hub
+runner's packaging and MDM, whether a shared edit needs the card owner's approval, how each system
+delivers events, artifact retention. Ask before baking any of these into code; keep them behind
+config or connector interfaces. Each design doc ends with its own open decisions.
 
 Decided on 2026-12-05 (see the brief): the agent runtime is self-hosted LangGraph on ECS, woken by
 EventBridge through SQS; the hub is a micro-frontend in the existing portal shell, which owns
 sign-in and the theme; release holds go to the release manager, rollbacks to the affected team's
-on-call lead and status-page updates to the incident lead (the code still routes reviews to the card
-owner); the hub runner is packaged Python; tickets live in Jira, builds and deployments in Jenkins,
-change tickets in ServiceNow, and alerts come from CloudWatch or Splunk; each area's lead owns and
-verifies that area's facts in the brain, re-checked every 30 days.
+on-call lead and status-page updates to the incident lead (routing by review type is in
+`teamhub_shared.approvers`); the hub runner is packaged Python; tickets live in Jira, builds and
+deployments in Jenkins, change tickets in ServiceNow, and alerts come from CloudWatch or Splunk;
+each area's lead owns and verifies that area's facts in the brain, re-checked every 30 days.
