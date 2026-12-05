@@ -1,0 +1,58 @@
+# Team Hub design docs
+
+Start with the root [`CLAUDE.md`](../CLAUDE.md): its **Design guardrails** section is the short list
+of decisions that must not be undone. These docs hold the reasoning and the detail. Each doc ends
+with its own open decisions.
+
+Keep this page true: when a PR builds part of a design or changes a decision, update the doc's
+status line and the table below in the same PR.
+
+## Status (checked against the code on 2026-12-05)
+
+| Doc | What it covers | Built | Still design |
+| --- | --- | --- | --- |
+| [ambient-agents.md](ambient-agents.md) | Where the agents are and the order of next steps | Briefing and Release agents on demo data, with Claude wording | Real data, Quality, Ops watch, Knowledge, feedback loop |
+| event-layer.md (arrives with PR 11) | How events wake agents: `HubEvent`, routes, wake ledger | Local event layer, in PR 11 | Adapters for real systems, EventBridge and SQS deployment, debounce |
+| [brain-schema.md](brain-schema.md) | How the hub remembers what people teach it | Nothing | All of it |
+| [claude-locally.md](claude-locally.md) | Bedrock in production, Anthropic API for local testing | `teamhub_shared.llm`, canvas assistant, card wording | |
+| [hub-runner.md](hub-runner.md) | Running allowlisted skills on a person's laptop | Local example: outbound WebSocket, versioned and digest-pinned skills, local confirm | SSO device login, signed bundles, packaging, `change` skills |
+| [prod-validation.md](prod-validation.md) | The Playwright prod suite that runs outside AWS | Results endpoint, S3 artifacts by presigned URL, validation and missed-run cards, reporter | Runner skill for the suite, scheduled machine, mailbox OTP |
+
+Decided but with no design doc yet: the single-screen canvas and drill-down levels, workstream
+ownership, private-first chat edits, the parts catalog, append-only history for time travel, and
+both themes. Their rules are in the root `CLAUDE.md` and the scoped `CLAUDE.md` files; the code is
+the reference (`teamhub_shared.parts`, `teamhub_shared.edits`, `services/api/.../editing.py`,
+`ownership.py`, `web/src/components/`).
+
+## Decisions that are still open
+
+Do not bake these into code; keep them behind config or an interface and ask first.
+
+- Systems of record, and how each one delivers events
+- The pilot team
+- Agent runtime: self-hosted LangGraph or LangSmith Agent Server
+- Portal shell or standalone
+- Approvers per review type (today: the card owner, else `TEAMHUB_DEFAULT_APPROVER`)
+- Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
+- Brain owners, change-risk scoring, Snowflake skills
+- How long S3 keeps validation artifacts (30 days is a placeholder)
+
+## Known gaps between the design and the code
+
+Found in the 2026-12-05 review. They are listed so nobody builds on an assumption that is not
+true yet. Remove a line when its fix merges.
+
+- **Identity is a stand-in.** The API trusts the `X-Teamhub-User` header, and routes marked
+  "Internal:" (`POST /v1/cards`, on-call and workstream definitions) check no caller at all.
+- **The card frame is only partly enforced.** `why`, `urgency` and `thread_id` are required;
+  `sources` may be empty, `owner` may be missing, and `thread_id` is not checked for being a real
+  release, incident or change ID. `Card.body` (legacy, free-form) is still accepted.
+- **Append-only is a convention, not a database rule.** Nothing in the migrations stops an
+  `UPDATE` or `DELETE` on history tables. Inbox items change status in place.
+- **Past values are not snapshotted.** A card stores query references, so an old card version
+  shows today's numbers. Time travel needs this before it can be trusted.
+- **Undo of a shared edit** can be done by anyone, including on a workstream they do not own.
+- **No executor.** An approved review is recorded and nothing outside the hub changes.
+- **OpenSearch is not used yet**, and nothing indexes into it.
+- **Live updates are per API process.** Two API instances would not see each other's changes.
+- **No CI.** Tests and lint run only when someone runs them.

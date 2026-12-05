@@ -12,11 +12,17 @@ paths:
 - **State changes go through a Review.** The agent drafts the action, calls LangGraph `interrupt()`
   with a `ReviewRequest` (named approver, action, draft, response schema), and only acts after the
   resumed `Command` carries an approval. Rejections and edits are recorded.
+- **Agents never approve.** The approver is a named hub user, never an agent. No agent code creates
+  a `ReviewDecision` or decides a review, its own or another agent's. A decision reaches a paused
+  run only from the hub, after the hub checked that the signed-in person is the named approver.
+- **Rules decide, Claude words.** `decide` nodes are deterministic and tested. The model may only
+  reword title, `why` and a summary; it never picks urgency, sources, an approver or an action.
 - **Audit**: call `audit.record(...)` for every read of a system of record, every conclusion that
   becomes a card, and every proposal. Include `thread_id` and the agent identity.
 - **Thread IDs** are the release ID, incident ID or change ticket. Never `uuid4()` for a thread.
-- **Cards** must set `why` (one line, human readable) and `urgency` (0-100). At most one card per
-  agent per thread at urgency >= 80.
+- **Cards** must set `why` (one line, human readable) and `urgency` (0-100), cite at least one
+  `Source`, and build their body only from the parts catalog (`teamhub_shared.parts`). One card per
+  agent per thread: update it, never post a second.
 - **No sensitive data**: never place PAN, CVV, tokens, passwords or customer PII on a card, inbox
   item, memory entry or log line. Redact before writing.
 - **Models**: through `teamhub_shared.llm` only; model IDs from config. The Anthropic API is for

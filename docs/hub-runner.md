@@ -1,7 +1,9 @@
 # Hub runner: local actions from Team Hub
 
-Status: design, planned as a later iteration (decided 2026-12-05). A small **local example** runs
-today (see [Try it on your machine](#try-it-on-your-machine)); the production runner is not built.
+Status: design, planned as a later iteration (decided 2026-12-05). A small **local example** is
+built and runs today (`services/runner`, `runner-skills/`, `/v1/runner/*`; see
+[Try it on your machine](#try-it-on-your-machine)), with versioned, digest-pinned skills. The
+production runner (SSO, signing, MDM packaging) is not built.
 
 ## Why
 

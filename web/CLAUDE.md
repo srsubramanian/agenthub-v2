@@ -50,3 +50,32 @@ It runs inside the existing portal shell; `index.html` + `src/dev.tsx` are only 
 ## Commands
 
 `npm run dev` (proxies `/v1` to the API on :8000) · `npm test` · `npm run typecheck` · `npm run build`
+
+## Design guardrails for the web app (do not weaken)
+
+- **One dense screen.** The page never scrolls; only columns and panels scroll inside themselves.
+  Do not add routes, tabs, modals or a free-form/infinite canvas for things that fit the drill-down.
+- **Four levels, in place:** team canvas (area tiles) > one area in full (`AreaView`, other areas
+  in the one-line `AreaRail`) > card detail in the right `DetailPanel` (the list stays visible) >
+  link out to the source. `Breadcrumb` on top, Escape goes up one level.
+- **Owners land on their own area**; everyone else lands on the team canvas. Cards at or above
+  `break_in_urgency` and work that touches what you own break into your view.
+- **Cards render only catalog parts** through `PartView`. No per-agent or per-kind card
+  components, no `dangerouslySetInnerHTML`, nothing rendered from `card.body`. Unknown parts show
+  their `fallback` text.
+- **Every card shows its `why` at every size.** Sources (as links out) and the owner show on the
+  hero and in the detail panel. Never drop them from the frame to save space.
+- **Edits are private first.** Show a preview, then Keep ("Only you see this"), then Share, with
+  Undo after sharing. The UI must never share on the person's behalf, and has no "new card" flow.
+- **Approve / Reject appear only for the named approver.** The server checks again; the UI check is
+  for clarity, not security.
+- **Both themes, always.** Every colour is a `--th-*` variable defined for dark and light in
+  `canvas.css`. Check every new screen or state in both themes before you call it done.
+- **Colour is for problems.** Calm states stay neutral; tone comes from the part's `tone`/`status`,
+  and is never the only signal (pair it with text or an icon).
+- **Server decides, the web shows.** No urgency scoring, ownership rules or validation that exists
+  only in the browser.
+
+Not built yet (in the mockups, do not assume they exist): History / time travel, search, hand
+off / set backup / reassign, "Since you last looked", edit-the-draft in the inbox, My space, Brain
+and Skills screens.

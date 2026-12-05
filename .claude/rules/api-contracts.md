@@ -17,3 +17,6 @@ paths:
   never change the meaning of an existing one.
 - MCP tools exposed by the API are read-only unless they create a Review; never expose a tool that
   changes external state directly.
+- No route creates a card from a chat request, applies a chat edit to the team canvas without the
+  author's `share`, or records a review decision from anyone but the named approver.
+- Routes marked "Internal:" have no caller check yet. Do not add new ones without one.

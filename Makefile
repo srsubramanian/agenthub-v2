@@ -2,7 +2,7 @@
 	runner runner-skills runner-ask runner-ask-v1
 
 install:            ## Python workspace + web deps
-	uv sync --all-packages
+	uv sync --all-packages --all-extras
 	cd web && npm install
 
 dev-db:             ## Local Postgres + OpenSearch

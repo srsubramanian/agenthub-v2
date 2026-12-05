@@ -1,6 +1,6 @@
 # Brain: how the hub remembers what people teach it
 
-Status: design, no code yet (2026-12-05). Scope: one team.
+Status: design only, nothing built (checked 2026-12-05). Scope: one team.
 
 ## Why
 
@@ -83,20 +83,24 @@ class FactType(StrEnum):
     environment_fact = "environment_fact"
     note = "note"
 
+
 class FactStatus(StrEnum):
-    draft = "draft"          # the teacher's preview, only they see it
+    draft = "draft"  # the teacher's preview, only they see it
     in_review = "in_review"  # waiting on the owner
-    approved = "approved"    # used in answers and cards
+    approved = "approved"  # used in answers and cards
     rejected = "rejected"
-    retired = "retired"      # no longer true; kept for history
+    retired = "retired"  # no longer true; kept for history
+
 
 class Subject(BaseModel):
     kind: Literal["service", "team", "release", "environment", "system", "process"]
     id: str
 
+
 class FactSource(BaseModel):
     via: Literal["chat", "click_and_ask", "brain_screen", "agent", "import"]
     ref: str | None = None
+
 
 class Fact(BaseModel):
     id: str = Field(default_factory=lambda: _id("fact"))

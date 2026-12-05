@@ -15,6 +15,16 @@ Look for:
 - IAM or config changes that give the API service the worker's read permissions, or any write access
   to systems of record.
 - Missing `audit.record` calls on reads, conclusions and proposals.
+- Any path where something other than the signed-in named approver can decide a review: an agent,
+  an MCP tool, an event, or an internal endpoint without a caller check.
+- New endpoints that trust `X-Teamhub-User`, a shared token or "internal" network position for
+  anything that changes state.
+- Hub runner changes that let the hub send a command, skip the digest check, skip local
+  confirmation, or make the laptop listen for connections.
+- Presigned S3 URLs with long lifetimes, without SSE-KMS, or outside the team's prefix; AWS
+  credentials anywhere but the task role.
+- Model calls outside `teamhub_shared.llm`, or the Anthropic API reachable when `TEAMHUB_ENV` is
+  not `local`.
 - SQL built by string formatting; migrations that grant UPDATE/DELETE on `audit_log`.
 
 Report each finding with `file:line`, risk, and the fix. Never print secret values you find; describe

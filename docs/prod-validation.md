@@ -1,6 +1,8 @@
 # Prod validation: a Playwright regression suite run on a local machine
 
-Status: design, no code yet (2026-12-05). Builds on [hub-runner.md](hub-runner.md).
+Status: slice 1 is built (2026-12-05): results endpoint, S3 uploads through presigned URLs, the
+validation card, missed-run cards and the Playwright reporter (see [Iteration slices](#iteration-slices)).
+The rest is design. Builds on [hub-runner.md](hub-runner.md).
 
 ## Problem
 
