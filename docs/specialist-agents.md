@@ -2,8 +2,8 @@
 
 Status: design, no code yet (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
-[event-layer.md](event-layer.md) (how agents wake). Choices marked **proposed** are waiting for
-subra; everything else follows from guardrails that are already decided.
+[event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
+by subra on 2026-12-05; what is still open is listed at the end and sits behind config.
 
 ## Why
 
@@ -283,7 +283,7 @@ questions, not in the first build.
 - **Contributions arrive as answers.** The incident card is the orchestrator's; what Release and
   Quality know appears on it as parts built from their answers, and every such part cites the
   answering agent's sources plus which agent answered.
-- **One story, one card (proposed).** When the orchestrator posts the incident card, it is the one
+- **One story, one card (decided by subra, 2026-12-05).** When the orchestrator posts the incident card, it is the one
   card for that story. Once that card is posted, the dispatcher (not the orchestrator) publishes
   `IncidentOpened`, which is routed to Ops watch and to Release for the suspected change. Ops
   watch then folds its own alert card: urgency drops below the break-in level and the card becomes
@@ -369,14 +369,15 @@ chat hub agent, real MCP servers once systems of record are chosen.
 
 ## Open decisions
 
-Asked one at a time. Until answered, the build follows the option marked proposed.
+Asked one at a time. Items 4 to 7 do not block the first build: each is a config value or an
+interface, with the default named here.
 
 1. ~~How much Claude chooses inside a specialist.~~ **Decided (subra, 2026-12-05):** code calls
    tools and rules decide; a bounded `investigate` step adds cited, hint-only findings (2a).
 2. ~~How agents ask each other.~~ **Decided (subra, 2026-12-05):** direct typed call inside the
    worker now, hub-only events when the chat hub agent needs to cross the process boundary.
-3. **Who owns the incident card.** Proposed: the orchestrator; the Ops watch alert card folds into
-   a link; the Release card stays and links.
+3. ~~Who owns the incident card.~~ **Decided (subra, 2026-12-05):** the orchestrator; the Ops
+   watch alert card folds into a link; the Release card stays and links.
 4. **Correlation rule numbers:** sev1 and sev2 only, 120 minutes. Tuned in shadow mode.
 5. **Owner per agent** (the `owner` field) and **approvers** for `page_owner` and
    `suggest_rollback`. Part of the existing "approvers per review type" decision; a config default
