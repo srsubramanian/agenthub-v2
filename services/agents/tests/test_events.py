@@ -2,11 +2,14 @@
 
 import json
 import os
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from teamhub_agents.dispatch import Dispatcher
+from teamhub_agents.effects import Effect, MemoryEffectLog
+from teamhub_agents.leases import MemoryLeases, ThreadBusy, lease_key
 from teamhub_agents.ledger import MemoryWakeLedger
 from teamhub_agents.outbox import MemoryOutbox
 from teamhub_agents.routing import ROUTES, event_patterns, route
@@ -204,6 +207,97 @@ def test_failed_wake_can_be_retried(outbox, sink):
     assert retry.outcome == "ran"
 
 
+def test_a_thread_runs_one_wake_at_a_time(outbox, sink):
+    leases = MemoryLeases()
+    d = Dispatcher(
+        systems_for=demo_systems,
+        checkpointer=InMemorySaver(),
+        ledger=MemoryWakeLedger(),
+        outbox=outbox,
+        leases=leases,
+        thread_wait=0.05,
+    )
+    event = sample_events.build(False, raw_id="run-920")
+    # Another worker is running the Release agent on CHG-1042.
+    assert leases.acquire(lease_key("payments-core", "release", "CHG-1042"), 0)
+    with pytest.raises(ThreadBusy):
+        d.handle(event)
+    assert "wake.busy" in actions(sink) and outbox.cards == []
+    leases.release(lease_key("payments-core", "release", "CHG-1042"))
+    (retry,) = d.handle(event)  # the queue redelivers it
+    assert retry.outcome == "ran" and len(outbox.cards) == 1
+
+
+def test_other_threads_and_agents_do_not_wait(outbox):
+    leases = MemoryLeases()
+    d = Dispatcher(
+        systems_for=demo_systems,
+        checkpointer=InMemorySaver(),
+        ledger=MemoryWakeLedger(),
+        outbox=outbox,
+        leases=leases,
+        thread_wait=0.05,
+    )
+    assert leases.acquire(lease_key("payments-core", "release", "CHG-9999"), 0)
+    assert leases.acquire(lease_key("payments-core", "ops_watch", "CHG-1042"), 0)
+    (result,) = d.handle(sample_events.build(False, raw_id="run-921"))
+    assert result.outcome == "ran"
+
+
+class DiesAfterTheRun(MemoryOutbox):
+    """A worker that stops between finishing a run and posting its results."""
+
+    dead = True
+
+    def post_card(self, card):
+        if self.dead:
+            raise SystemExit("worker stopped")
+        super().post_card(card)
+
+
+def test_a_run_lost_before_delivery_lands_before_the_next_one(sink):
+    effects, outbox = MemoryEffectLog(), DiesAfterTheRun()
+    first = Dispatcher(
+        systems_for=demo_systems,
+        checkpointer=InMemorySaver(),
+        ledger=MemoryWakeLedger(),
+        outbox=outbox,
+        effects=effects,
+    )
+    with pytest.raises(SystemExit):
+        first.handle(sample_events.build(False, raw_id="run-930"))
+    assert outbox.cards == [] and [e.kind for e in effects.pending()] == [
+        "card",
+        "review_request",
+    ]
+    # A second worker (same database) takes the next event on that thread.
+    outbox.dead = False
+    second = Dispatcher(
+        systems_for=demo_systems,
+        checkpointer=first.checkpointer,
+        ledger=first.ledger,
+        outbox=outbox,
+        effects=effects,
+    )
+    second.handle(sample_events.build(True, raw_id="run-931"))
+    # The lost run's red card and hold land first, then the fix supersedes them.
+    titles = [c.title for c in outbox.cards]
+    assert len(titles) == 2 and not titles[0].endswith("on track")
+    assert titles[1].endswith("on track")
+    assert "CHG-1042" not in outbox.reviews and outbox.withdrawn == ["CHG-1042"]
+    assert effects.pending() == []
+
+
+def test_a_wake_keeps_its_first_recorded_results():
+    log = MemoryEffectLog()
+    one = Effect("card", "payments-core", "CHG-1042", {"n": 1})
+    two = Effect("card", "payments-core", "CHG-1042", {"n": 2})
+    assert log.record("ci:run-1", "release", [one]) is True
+    assert log.record("ci:run-1", "release", [two]) is False
+    assert [e.payload for e in log.pending()] == [{"n": 1}]
+    assert log.pending(older_than=timedelta(hours=1)) == []
+
+
 TEST_DB = os.environ.get("TEAMHUB_TEST_DATABASE_URL")
 
 
@@ -229,3 +323,68 @@ def test_worker_handles_one_event_from_a_file(tmp_path, capsys):
     assert worker.main(["--event", str(path)]) == 0
     (result,) = json.loads(capsys.readouterr().out)
     assert result["agent"] == "release" and result["outcome"] == "ran"
+
+
+@pytest.mark.skipif(not TEST_DB, reason="set TEAMHUB_TEST_DATABASE_URL to a migrated scratch DB")
+def test_postgres_outbox_and_leases():
+    from teamhub_agents.effects import PostgresEffectLog
+    from teamhub_agents.leases import PostgresLeases
+
+    log, key = PostgresEffectLog(TEST_DB), f"ci:{uuid4().hex}"
+    effects = [Effect("card", "payments-core", key, {"n": 1}), Effect("event", "t", key, {})]
+    assert log.record(key, "release", effects) is True
+    assert log.record(key, "release", effects) is False
+    pending = log.pending(event_key=key)
+    assert [e.kind for e in pending] == ["card", "event"]
+    log.delivered(pending[0])
+    assert log.failed(pending[1], "boom") == 1
+    assert [e.kind for e in log.pending(event_key=key)] == ["event"]
+
+    a, b = PostgresLeases(TEST_DB), PostgresLeases(TEST_DB)
+    assert a.acquire(key, 0) is True
+    assert b.acquire(key, 0.3) is False  # another worker holds it
+    a.release(key)
+    assert b.acquire(key, 0) is True
+    b.conn.close()  # a worker that dies lets go
+    assert a.acquire(key, 0) is True
+
+
+def test_sqs_puts_a_busy_threads_event_back_soon_and_deletes_handled_ones():
+    from teamhub_agents.sources import SqsSource
+    from teamhub_shared.events import eventbridge_entry
+
+    class FakeSqs:
+        def __init__(self, bodies):
+            self.bodies, self.calls = bodies, []
+
+        def receive_message(self, **_):
+            return {
+                "Messages": [
+                    {"Body": b, "ReceiptHandle": f"rh-{i}", "MessageId": str(i)}
+                    for i, b in enumerate(self.bodies)
+                ]
+            }
+
+        def delete_message(self, **kw):
+            self.calls.append(("delete", kw["ReceiptHandle"]))
+
+        def change_message_visibility(self, **kw):
+            self.calls.append(("later", kw["ReceiptHandle"], kw["VisibilityTimeout"]))
+
+    def envelope(raw_id):
+        entry = eventbridge_entry(sample_events.build(False, raw_id=raw_id), "teamhub")
+        return json.dumps(
+            {
+                "source": entry["Source"],
+                "detail-type": entry["DetailType"],
+                "detail": json.loads(entry["Detail"]),
+            }
+        )
+
+    def handle(event):
+        if event.raw_id == "busy":
+            raise ThreadBusy("payments-core:release:CHG-1042")
+
+    sqs = FakeSqs([envelope("busy"), envelope("fine")])
+    SqsSource("q", "us-east-1", client=sqs).poll(handle)
+    assert sqs.calls == [("later", "rh-0", SqsSource.BUSY_RETRY), ("delete", "rh-1")]

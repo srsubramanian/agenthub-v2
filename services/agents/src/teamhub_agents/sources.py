@@ -4,7 +4,9 @@
   queue; each event is handed out once.
 - :class:`SqsSource` (production): EventBridge rules (``routing.event_patterns()``) deliver to one
   SQS queue; the message body is the EventBridge envelope. A message is deleted only after it was
-  handled, so a crash means redelivery, and the wake ledger makes that harmless.
+  handled, so a crash means redelivery, and the wake ledger makes that harmless. Any number of
+  workers may read the queue: a thread runs one wake at a time (``leases``), and an event for a
+  thread another worker is running comes back a few seconds later.
 """
 
 import json
@@ -15,6 +17,8 @@ from typing import Any, Protocol
 import httpx
 from teamhub_shared.events import from_eventbridge
 from teamhub_shared.models import HubEvent
+
+from teamhub_agents.leases import ThreadBusy
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +53,8 @@ class SqsSource:
     """Needs boto3 (``teamhub-agents[aws]``). The queue's redrive policy sends poison messages to
     a dead-letter queue after a few receives."""
 
+    BUSY_RETRY = 10  # seconds before an event for a busy thread is received again
+
     def __init__(self, queue_url: str, region: str, client: Any | None = None) -> None:
         if client is None:
             import boto3  # noqa: PLC0415 - optional dependency
@@ -65,6 +71,14 @@ class SqsSource:
         for msg in messages:
             try:
                 handle(from_eventbridge(json.loads(msg["Body"])))
+            except ThreadBusy as busy:
+                log.info("thread %s is busy; message back on the queue shortly", busy)
+                self.client.change_message_visibility(
+                    QueueUrl=self.queue_url,
+                    ReceiptHandle=msg["ReceiptHandle"],
+                    VisibilityTimeout=self.BUSY_RETRY,
+                )
+                continue
             except Exception:  # noqa: BLE001 - leave it on the queue for redelivery
                 log.exception("message %s failed; it will be redelivered", msg.get("MessageId"))
                 continue
