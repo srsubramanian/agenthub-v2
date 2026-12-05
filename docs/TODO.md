@@ -53,7 +53,9 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 
 - [ ] 10. Save the resolved values of data refs with each card version, so old versions show the
   numbers of their time. Needed before time travel.
-- [ ] 12. Run the agent evals: a pytest harness that executes `services/agents/evals/*.yaml`.
+- [x] 12. Run the agent evals: a pytest harness that executes `services/agents/evals/*.yaml`
+  (`teamhub_agents/evals.py`, `tests/test_evals.py`). Still open: `consults.yaml`, one contract
+  scenario per question.
 - [ ] 14. Share live updates and runner connections across API instances (Postgres `LISTEN/NOTIFY`).
 
 ## Waiting on a decision

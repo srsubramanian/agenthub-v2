@@ -22,8 +22,8 @@ description: Add a new ambient agent (LangGraph graph, trigger, eval and wiring)
    change ticket; `docs/event-layer.md`) and `schedules`. One card per agent per thread.
 5. **Tests.** Add `services/agents/tests/test_<name>.py` using the fake connectors; cover "nothing to
    report", "one urgent card" and, if relevant, "review approved / rejected".
-6. **Eval.** Add `services/agents/evals/<name>.yaml` with at least five recorded scenarios and the
-   expected card titles and urgency bands.
+6. **Eval.** Add `services/agents/evals/<name>.yaml` with at least five scenarios in the format of
+   `services/agents/evals/README.md`; `tests/test_evals.py` runs them in CI.
 7. **Docs.** Update `services/agents/CLAUDE.md`, the agent table in `docs/ambient-agents.md` and
    `docs/README.md`.
 8. Run `uv run pytest services/agents -q` and `make lint`.

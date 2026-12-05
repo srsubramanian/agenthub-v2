@@ -1759,6 +1759,7 @@ source = { editable = "services/agents" }
 dependencies = [
     { name = "httpx" },
     { name = "langgraph" },
+    { name = "pyyaml" },
     { name = "teamhub-shared" },
 ]
 
@@ -1776,6 +1777,7 @@ requires-dist = [
     { name = "langgraph", specifier = ">=0.6" },
     { name = "langgraph-checkpoint-postgres", marker = "extra == 'aws'", specifier = ">=2.0" },
     { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'aws'", specifier = ">=3.2" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "teamhub-shared", editable = "packages/shared" },
 ]
 provides-extras = ["aws"]

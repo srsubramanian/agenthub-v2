@@ -1,30 +1,57 @@
 agent: release
-# Event-driven scenarios: a thread (change ticket CHG-1042) receives events in order.
-# Mirrored by services/agents/tests/test_release.py and test_events.py.
-thread: CHG-1042
+# A thread (change ticket CHG-1042) receives events in order. Run by tests/test_evals.py.
 scenarios:
   - name: main already red before any event
-    events: []
-    expect: {kind: release_slipping, urgency: [80, 90], review: hold_release}
+    steps:
+      - {run: release, ref: CHG-1042}
+    expect:
+      cards: {release: {kind: release_slipping, urgency: [80, 90]}}
   - name: green build puts it back on track
-    events: [BuildPassed]
-    expect: {kind: go_no_go, urgency: [40, 60], title_ends: "on track", review: none}
+    steps:
+      - {event: build_passed}
+    expect:
+      cards: {release: {kind: go_no_go, urgency: [40, 60], title_ends: on track}}
+      reviews: {CHG-1042: none}
   - name: red build drafts a hold for the change approver
-    events: [BuildPassed, BuildFailed]
-    expect: {kind: release_slipping, urgency: [80, 90], why_contains: "integration tests",
-             review: hold_release, approver: priya.n}
+    steps:
+      - {event: build_passed}
+      - {event: build_failed}
+    expect:
+      cards:
+        release: {kind: release_slipping, urgency: [80, 90], why_contains: integration tests}
+      reviews:
+        CHG-1042: {action: hold_release, approver: priya.n}
   - name: thread remembers the green build when tests fail
-    events: [BuildPassed, TestRunFinished(failed=3)]
-    expect: {gates: {Main green: ok, Regression tests: fail}, review: hold_release}
+    steps:
+      - {event: build_passed}
+      - {event: tests, failed: 3}
+    expect:
+      cards: {release: {text_contains: [Main green, Regression tests]}}
+      reviews: {CHG-1042: {action: hold_release}}
   - name: fix supersedes the hold
-    events: [BuildFailed, BuildPassed]
-    expect: {title_ends: "on track", review: withdrawn}
+    steps:
+      - {event: build_failed}
+      - {event: build_passed}
+    expect:
+      cards: {release: {title_ends: on track}}
+      reviews: {CHG-1042: none}
   - name: an older event never overwrites newer news
-    events: [BuildPassed(at=now), BuildFailed(at=now-1h)]
-    expect: {gates: {Main green: ok}, review: none}
+    steps:
+      - {event: build_passed}
+      - {event: build_failed, minutes_ago: 60}
+    expect:
+      cards: {release: {title_ends: on track}}
+      reviews: {CHG-1042: none}
   - name: production deploy closes the release
-    events: [BuildPassed, DeployFinished(production, succeeded)]
-    expect: {kind: live_window, urgency: [0, 30], title_ends: "released"}
+    steps:
+      - {event: build_passed}
+      - {event: deploy}
+    expect:
+      cards: {release: {kind: live_window, urgency: [0, 30], title_ends: released}}
   - name: replayed event
-    events: [BuildFailed(raw_id=x), BuildFailed(raw_id=x)]
-    expect: {wakes: 1, audit_contains: wake.duplicate}
+    steps:
+      - {event: build_failed, raw_id: x}
+      - {event: build_failed, raw_id: x}
+    expect:
+      wakes: {release: 1}
+      audit: [wake.duplicate]

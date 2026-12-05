@@ -43,7 +43,10 @@ agent-to-agent calls outside that design.
 - `worker.py`: process entrypoint. `--agent briefing --team X` runs once (schedules);
   `--listen --post-to URL` is the ambient mode; `--event FILE` handles one event.
   See `docs/event-layer.md`.
-- `evals/`: recorded scenarios per agent; every agent ships with one.
+- `evals/`: scenario files per agent plus `safety.yaml`, run in CI by `tests/test_evals.py`
+  (runner: `evals.py`, format: `evals/README.md`). Every agent ships with at least five. Each runs
+  with and without a meddling model and must decide the same. Change rules or a prompt: change
+  or add a scenario in the same PR.
 
 ## Graph shape
 

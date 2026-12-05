@@ -9,6 +9,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from teamhub_agents import investigate
 from teamhub_agents.dispatch import Dispatcher
+from teamhub_agents.evals import blank_times
 from teamhub_agents.investigate import Budget
 from teamhub_agents.ledger import MemoryWakeLedger
 from teamhub_agents.outbox import MemoryOutbox
@@ -180,9 +181,7 @@ def what_rules_decided(outbox):
         data = card.model_dump(mode="json", exclude={"id", "created_at", "updated_at"})
         data["parts"] = [p for p in data["parts"] if p["type"] != "findings"]
         # Each run fires fresh sample events: blank out their clock times and random IDs.
-        text = re.sub(
-            r"\d{4}-\d\d-\d\dT[\d:.]+(Z|\+00:00)", "<time>", json.dumps(data, default=str)
-        )
+        text = blank_times(json.dumps(data, default=str))
         return json.loads(re.sub(r"deploy-[0-9a-f]{8}", "deploy-<id>", text))
 
     return {

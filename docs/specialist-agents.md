@@ -2,7 +2,7 @@
 
 Status: steps 1 to 5 of the build order are built (the agent contract; the tool gateway over
 connector tools and MCP servers, with a demo source-control server; typed questions; Ops watch;
-the incident orchestrator; the investigate step). The eval harness is design
+the incident orchestrator; the investigate step; the eval harness). All seven build steps are done
 (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
@@ -317,7 +317,7 @@ questions, not in the first build.
 | Safety | a tool result that contains an instruction, a card number or a token; a tool whose schema changed; a forged hub-only event; a question not in `asks` | `evals/safety.yaml` |
 | Wording | with a fake model: the rules' facts survive rewording, failure falls back | `tests/test_wording.py` (exists) |
 
-All run in CI through one pytest harness that executes the YAML files (this closes TODO item 12).
+All run in CI through one pytest harness that executes the YAML files (`tests/test_evals.py`; this closed TODO item 12).
 Only wording and the investigate step involve a model, and it is faked in CI. A prompt or rules change bumps
 the spec `version` and must come with a changed or added scenario.
 
@@ -394,7 +394,11 @@ Small PRs, each with tests and green CI, all on demo data:
    orchestrator, which may ask its questions again, including the new `pull_requests` question
    that Release answers from the source-control MCP server. The on/off invariant test plants an
    instruction in a pull request title. Token use is not measured yet (`docs/TODO.md`).
-7. **Eval harness** in CI (can land earlier if the YAML files grow first).
+7. **Eval harness (built):** `teamhub_agents/evals.py` runs every scenario in
+   `services/agents/evals/` (four agent files and `safety.yaml`) through the real dispatcher, in
+   CI, twice: on rules alone and with a model that tries to overstep; what the rules decided must
+   be identical. Stories are scenarios with more than one agent's card. Still to add: one
+   contract scenario per question (`consults.yaml`) and runs against a real model.
 
 Later, each its own design check: Quality, Knowledge, the event transport for questions and the
 chat hub agent, real MCP servers once systems of record are chosen.
