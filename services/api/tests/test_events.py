@@ -87,6 +87,31 @@ async def test_review_decisions_cannot_be_posted_as_events(client, backend):
     assert "event.refused" in await audit_actions(backend)
 
 
+async def test_an_outside_caller_cannot_use_the_hubs_own_source_name(client, backend):
+    """Hub event keys are predictable; claiming one first would make the real one a duplicate."""
+    event = body(sample_events.alert()) | {"source": "hub", "raw_id": "IncidentOpened:INC-1:x"}
+    assert (await client.post("/v1/events", json=event)).status_code == 403
+    assert "event.refused" in await audit_actions(backend)
+
+
+@pytest.mark.parametrize("kind", ["IncidentSuspected", "IncidentOpened", "IncidentClosed"])
+async def test_incident_events_cannot_be_posted_from_outside(client, backend, kind):
+    """Only an agent's rules (or the dispatcher) emit these, inside the worker. From outside,
+    one would wake the orchestrator or fold another agent's card."""
+    forged = {
+        "type": kind,
+        "source": "hub",
+        "raw_id": f"forged-{kind}",
+        "team": "payments-core",
+        "ref": "ALR-2041",
+        "occurred_at": "2026-12-05T10:00:00Z",
+        "data": {"alert_id": "ALR-2041", "severity": "sev1", "title": "made up"},
+    }
+    assert (await client.post("/v1/events", json=forged)).status_code == 403
+    assert (await client.get("/v1/events/pull?wait=0")).json() == []
+    assert "event.refused" in await audit_actions(backend)
+
+
 async def test_eventbridge_mode_publishes_and_closes_the_local_queue(client):
     bus = MemoryBus()
     set_publisher(EventPublisher(bus))

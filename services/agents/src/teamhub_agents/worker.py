@@ -31,7 +31,7 @@ from teamhub_shared.models import AgentName, AgentReview, HubEvent, ReviewReques
 from teamhub_shared.tools import ApiEventHistory
 
 from teamhub_agents.context import context_for
-from teamhub_agents.dispatch import Dispatcher
+from teamhub_agents.dispatch import Dispatcher, checkpoint_config
 from teamhub_agents.ledger import MemoryWakeLedger, PostgresWakeLedger, WakeLedger
 from teamhub_agents.outbox import ApiOutbox, MemoryOutbox, Outbox
 from teamhub_agents.registry import REGISTRY
@@ -131,7 +131,7 @@ def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     systems = demo_systems(team)  # TODO: real connectors once systems of record are confirmed
     llm = make_llm(get_settings())  # None = the rules write the cards' words
     thread_id = thread_id_for(agent, team=team, ref=ref)
-    config = {"configurable": {"thread_id": thread_id}}
+    config = checkpoint_config(team, agent, thread_id)
     with persistence() as checkpointer:
         load_specs()
         ctx = context_for(BY_NAME[agent], systems, team, llm)

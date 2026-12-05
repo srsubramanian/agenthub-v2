@@ -1,0 +1,40 @@
+agent: incident
+# The orchestrator's thread is INC-<first alert>. Mirrored by tests/test_incident.py.
+thread: INC-ALR-2041
+scenarios:
+  - name: a sev2 alert 12 minutes after a deploy becomes one incident card
+    events: [DeployFinished(production, CHG-1042, at=now-12m), AlertFired(sev2)]
+    expect: {kind: incident, area: production_health, urgency: [90, 90], owner: priya.n,
+             why_contains: "possible cause CHG-1042, deployed 12 min before",
+             part: "Possible causes, strongest first (from Release)", match: strong,
+             review: suggest_rollback, approver: priya.n,
+             asks: [open_alerts, recent_changes], tools: none}
+  - name: the specialists' cards follow
+    events: [DeployFinished(at=now-12m), AlertFired(sev2)]
+    expect: {ops_watch_card: {urgency: [40, 40], title_contains: "part of incident"},
+             release_card: {callout_contains: "Linked incident ALR-2041"},
+             audit_contains: [event.emitted IncidentSuspected, event.emitted IncidentOpened]}
+  - name: a sev3 alert, or no recent change, never reaches the orchestrator
+    events: [DeployFinished(at=now-12m), AlertFired(sev3)], [AlertFired(sev2)]
+    expect: {incident_wakes: 0}
+  - name: an older deploy is a weaker match and gets no rollback suggestion
+    events: [DeployFinished(at=now-45m), AlertFired(sev1)]
+    expect: {urgency: [100, 100], match: fair, review: none}
+  - name: a failed deploy ranks above a clean one
+    answers: {recent_changes: {deploys: [succeeded at now-10m, rolled_back at now-50m]}}
+    expect: {possible_causes: ["succeeded (strong)", "rolled_back (strong)"],
+             detail_contains: "the deploy ended rolled back"}
+  - name: Release does not answer
+    events: [IncidentSuspected]
+    given: {release: failing}
+    expect: {urgency: [90, 90], callout_contains: "Release did not answer", review: none}
+  - name: the alert resolves, the incident closes and the suggestion is withdrawn
+    events: [DeployFinished(at=now-12m), AlertFired(sev2), AlertResolved]
+    expect: {urgency: [20, 20], title_ends: "resolved", review: withdrawn,
+             release_card: {no_callout: "Linked incident"}}
+  - name: the on-call person decides the rollback suggestion
+    events: [DeployFinished(at=now-12m), AlertFired(sev2), ReviewDecided(approve, priya.n)]
+    expect: {audit_contains: review.approve, outcome: resumed}
+  - name: a replayed alert starts no second chain
+    events: [AlertFired(raw_id=x), AlertFired(raw_id=x)]
+    expect: {wakes: duplicate, incident_cards: 1}

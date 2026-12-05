@@ -9,9 +9,11 @@
 A ``ReviewDecided`` event resumes the paused run of that thread instead of starting a new one.
 """
 
+import hashlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -19,6 +21,8 @@ from langgraph.types import Command
 from teamhub_shared import audit
 from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import (
+    HUB_ONLY_EVENTS,
+    HUB_SOURCE,
     AgentName,
     AgentReview,
     EventType,
@@ -33,13 +37,20 @@ from teamhub_agents.ledger import WakeLedger
 from teamhub_agents.outbox import Outbox
 from teamhub_agents.registry import REGISTRY
 from teamhub_agents.routing import Wake, route
-from teamhub_agents.spec import AgentSpec, SpecViolation, card_problem, review_problem
+from teamhub_agents.spec import (
+    AgentSpec,
+    SpecViolation,
+    card_problem,
+    emit_problem,
+    review_problem,
+)
 from teamhub_agents.specs import BY_NAME
 
 log = logging.getLogger(__name__)
 
 ROUTER = "event-router"  # audit actor for routing decisions
-HUB_SOURCE = "hub"  # the only source of ReviewDecided: the hub's own review inbox
+INTERNAL_EVENTS = HUB_ONLY_EVENTS - {EventType.review_decided}  # made here, never received
+MAX_CHAIN = 4  # an outside event may cause at most this many rounds of emitted events
 
 
 @dataclass
@@ -82,19 +93,46 @@ class Dispatcher:
             )
         return self._graphs[key]
 
-    def handle(self, event: HubEvent) -> list[WakeResult]:
+    def handle(self, event: HubEvent, cause: str | None = None, depth: int = 0) -> list[WakeResult]:
+        """Wake the agents an event is routed to, then handle the events those runs emitted.
+
+        ``cause`` is the key of the outside event that started the chain. Emitted events carry it
+        in their ``raw_id``, so a re-run emits the same event again and the ledger drops it: a
+        chain cannot loop. ``MAX_CHAIN`` is a second guard.
+        """
         if isinstance(self.runtime.history, MemoryEventHistory):
             self.runtime.history.add(event)  # so agents can read what the hub has seen
+        if depth == 0 and event.type in INTERNAL_EVENTS:
+            # These are only ever created below, by this dispatcher. One arriving from a queue,
+            # a file or the bus is forged, however it is labelled.
+            audit.record(ROUTER, "event.refused", event.ref, _detail(event))
+            return []
+        cause = cause or event.key
         wakes = route(event)
         if not wakes:
             audit.record(ROUTER, "event.unrouted", event.ref, _detail(event))
             return []
         results = []
+        emitted: list[HubEvent] = []
         for wake in wakes:
-            results.append(self._wake(event, wake))
+            results.append(self._wake(event, wake, cause, emitted))
+        try:
+            for follow_up in emitted:
+                if depth >= MAX_CHAIN:
+                    audit.record(ROUTER, "event.dropped", follow_up.ref, _detail(follow_up))
+                    continue
+                results.extend(self.handle(follow_up, cause, depth + 1))
+        except Exception:
+            # Emitted events live only in this call. If one of them could not be handled, reopen
+            # the wakes that emitted them: the redelivered event runs them again (runs are
+            # idempotent), they emit the same keys, and the failed follow-up is retried.
+            for result in results[: len(wakes)]:
+                if result.outcome == "ran":
+                    self.ledger.finish(event.key, result.agent.value, "failed", "follow-up failed")
+            raise
         return results
 
-    def _wake(self, event: HubEvent, wake: Wake) -> WakeResult:
+    def _wake(self, event: HubEvent, wake: Wake, cause: str, emitted: list[HubEvent]) -> WakeResult:
         detail = _detail(event) | {"agent": wake.agent.value, "route": wake.route}
         if wake.agent not in self.registry:
             audit.record(ROUTER, "wake.skipped", wake.thread_id, detail | {"why": "not enabled"})
@@ -107,22 +145,22 @@ class Dispatcher:
             # Everything this wake writes to the audit log carries the agent's spec version and
             # the event that started the chain.
             version = spec.version if spec else None
-            with audit.bind(agent_version=version, cause=event.key), self.runtime.bus.run():
+            with audit.bind(agent_version=version, cause=cause), self.runtime.bus.run():
                 audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
                 if event.type == EventType.review_decided:
                     result = self._resume(event, wake)
                 else:
-                    result = self._run(event, wake)
+                    result = self._run(event, wake, cause, emitted)
         except Exception as exc:
             self.ledger.finish(event.key, wake.agent.value, "failed", repr(exc))
-            audit.record(ROUTER, "wake.failed", wake.thread_id, detail | {"error": repr(exc)})
+            audit.record(ROUTER, "wake.failed", wake.thread_id, detail | {"error": repr(exc)[:300]})
             raise
         self.ledger.finish(event.key, wake.agent.value, "done", result.outcome)
         return result
 
-    def _run(self, event: HubEvent, wake: Wake) -> WakeResult:
+    def _run(self, event: HubEvent, wake: Wake, cause: str, emitted: list[HubEvent]) -> WakeResult:
         graph = self._graph(wake.agent, event.team)
-        config = {"configurable": {"thread_id": wake.thread_id}}
+        config = checkpoint_config(event.team, wake.agent, wake.thread_id)
         state = {
             "team": event.team,
             "thread_id": wake.thread_id,
@@ -133,9 +171,42 @@ class Dispatcher:
         request = None
         if "__interrupt__" in out:
             request = ReviewRequest.model_validate(out["__interrupt__"][0].value)
-        self._allowed(wake, cards, request)
+        own = out.get("emit") or []
+        self._allowed(wake, event, cards, request, own)
+        spec = self.specs.get(wake.agent)
+        emits = [(wake.agent.value, e) for e in own]
+        if spec and cards and event.type in spec.announces:
+            # The dispatcher, not the agent, says the card is up; it copies the waking event's data.
+            announced = {"type": spec.announces[event.type].value, "data": event.data}
+            emits.append((ROUTER, announced))
+        # Build (and so validate) the follow-up events before anything is posted. The key is
+        # the same for the same cause, so a re-run emits a duplicate and the chain cannot loop.
+        cause_id = hashlib.sha256(cause.encode()).hexdigest()[:16]
+        follow_ups = [
+            (
+                actor,
+                HubEvent(
+                    type=e["type"],
+                    source=HUB_SOURCE,
+                    raw_id=f"{e['type']}:{wake.thread_id}:{cause_id}",
+                    team=event.team,
+                    ref=wake.thread_id,
+                    occurred_at=datetime.now(UTC),
+                    data=e["data"],
+                ),
+            )
+            for actor, e in emits
+        ]
         for card in cards:
             self.outbox.post_card(card)
+        for actor, follow_up in follow_ups:
+            audit.record(
+                actor,
+                "event.emitted",
+                wake.thread_id,
+                {"event": follow_up.key, "type": follow_up.type.value},
+            )
+            emitted.append(follow_up)
         if request:
             self.outbox.request_review(
                 wake.thread_id, AgentReview(team=event.team, agent=wake.agent, request=request)
@@ -145,21 +216,33 @@ class Dispatcher:
         self.outbox.withdraw_review(wake.agent, wake.thread_id)
         return WakeResult(wake.agent, wake.thread_id, "ran")
 
-    def _allowed(self, wake: Wake, cards: list, request: ReviewRequest | None) -> None:
+    def _allowed(
+        self,
+        wake: Wake,
+        event: HubEvent,
+        cards: list,
+        request: ReviewRequest | None,
+        emits: list[dict],
+    ) -> None:
         """Refuse the whole run's output if any of it is outside the agent's spec."""
         spec = self.specs.get(wake.agent)
         if spec is None:
             return
         problems = [p for c in cards if (p := card_problem(spec, c))]
+        if len(cards) > 1:
+            problems.append("more than one card for one thread")
+        if any(c.thread_id != wake.thread_id or c.team != event.team for c in cards):
+            problems.append("a card for another thread or team")
         if request and (p := review_problem(spec, request)):
             problems.append(p)
+        problems += [p for e in emits if (p := emit_problem(spec, e.get("type", "")))]
         if problems:
             audit.record(ROUTER, "spec.refused", wake.thread_id, {"why": problems})
             raise SpecViolation(f"{wake.agent.value}: {'; '.join(problems)}")
 
     def _resume(self, event: HubEvent, wake: Wake) -> WakeResult:
         graph = self._graph(wake.agent, event.team)
-        config = {"configurable": {"thread_id": wake.thread_id}}
+        config = checkpoint_config(event.team, wake.agent, wake.thread_id)
         pending = graph.get_state(config).interrupts
         if not pending:
             # A newer run already superseded the review, or the checkpoint is gone.
@@ -184,6 +267,16 @@ class Dispatcher:
         )
         graph.invoke(Command(resume=decision.model_dump()), config)
         return WakeResult(wake.agent, wake.thread_id, "resumed")
+
+
+def checkpoint_config(team: str, agent: AgentName, thread_id: str) -> dict[str, Any]:
+    """Where one agent's memory of one thread lives.
+
+    Thread IDs come from outside events (a change ticket, an alert ID), so two agents could be
+    handed the same one. Keyed by team and agent as well, one agent's run can never overwrite
+    another's state or its paused review.
+    """
+    return {"configurable": {"thread_id": f"{team}:{agent.value}:{thread_id}"}}
 
 
 def _decision_problem(event: HubEvent, request: ReviewRequest) -> str | None:

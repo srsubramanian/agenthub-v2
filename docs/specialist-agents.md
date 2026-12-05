@@ -1,8 +1,8 @@
 # Specialist agents: a router, narrow specialists and one orchestrator
 
-Status: steps 1 to 4 of the build order are built (the agent contract; the tool gateway over
-connector tools; typed questions; Ops watch). MCP servers behind the gateway, the incident
-orchestrator and the rest are design
+Status: steps 1 to 5 of the build order are built (the agent contract; the tool gateway over
+connector tools; typed questions; Ops watch; the incident orchestrator). MCP servers behind the
+gateway, the investigate step and the eval harness are design
 (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
@@ -243,10 +243,12 @@ allows this); each works on its own thread and card.
 
 **Agents may emit events, from rules only.** A specialist's `decide` node can return events of the
 types its spec `emits`. The dispatcher publishes them with `source = "hub"`, a deterministic
-`raw_id` (`<type>:<thread>:<cause key>`, so a re-run emits the same event and wakes nobody twice)
+`raw_id` (`<type>:<thread>:<hash of the cause key>`, so a re-run emits the same event and wakes
+nobody twice)
 and the root event key. `POST /v1/events` refuses these types from outside. New types:
 
-- `IncidentSuspected` (Ops watch): data `alert_id`, `service`, `severity`, `reasons`.
+- `IncidentSuspected` (Ops watch): data `alert_id`, `service`, `severity`, `title`, `fired_at`,
+  `change_id` (nearest suspect), `reasons`.
 - `IncidentClosed` (Ops watch, on `AlertResolved`).
 - `IncidentOpened` (the dispatcher itself, after the orchestrator's incident card is posted).
 
@@ -256,8 +258,8 @@ sev1 or sev2, **and** `recent_changes` for the alert's service returns a product
 open change window within the last 120 minutes (a config value). A sev3 with no recent change never
 reaches the orchestrator.
 
-**What the incident orchestrator does.** Thread = the incident ID, or the alert ID until an
-incident system exists. It follows the same graph shape as every agent:
+**What the incident orchestrator does.** Thread = the incident ID; until an incident system
+exists it is `INC-<first alert ID>`. It follows the same graph shape as every agent:
 
 1. `gather`: asks `open_alerts`, `recent_changes`, `test_health` and `known_facts`. It has no
    tools, so it cannot read a system of record itself.
@@ -342,13 +344,15 @@ this card say that, and which agent said it?".
 | A tool result carries an instruction or sensitive data | Schema-trimmed, scanned, redacted. Code chose the call and rules read typed fields, so text cannot steer anything; the model only words facts it is given. |
 | A specialist does not answer | The asker continues; the card names the missing answer; the correlation rule does not fire on unknown. |
 | Two specialists disagree | The orchestrator shows both with sources; rules take the more cautious reading for urgency. |
-| Agents trigger each other in a loop | Not possible by construction: answers cannot ask, orchestrators cannot emit, emitted events have deterministic keys, and the spec check refuses an emit and route cycle. |
+| Agents trigger each other in a loop | Answers cannot ask and orchestrators cannot emit. The fold is a deliberate round trip (Ops watch emits, the orchestrator posts, the dispatcher announces, Ops watch folds), and it ends because an emitted event's key is fixed by its type, thread and the outside event that caused it: a re-run emits the same key and the wake ledger drops it. A chain is also capped at 4 rounds. |
 | A burst of alerts | One thread per alert; the wake ledger dedupes; the incident thread is keyed by incident, so ten alerts for one incident update one card. Debounce (event layer, not built) reduces runs. |
 | An event arrives late or twice | Existing rules: the ledger drops repeats, an older event never overwrites newer news. Emitted events inherit this through deterministic `raw_id`s. |
-| The orchestrator fails | Specialist cards are unaffected (Ops watch folds its card only after the incident card exists). The wake is retried from the queue; then dead-lettered and audited `wake.failed`. |
+| The orchestrator fails | Specialist cards are unaffected (Ops watch folds its card only after the incident card exists). The wakes that emitted are reopened, so the redelivered outside event runs them again and the failed step is retried; then dead-lettered and audited `wake.failed`. |
 | The model fails or misbehaves | Wording falls back to the rules' words, as today. Investigate ends without findings; the card is unchanged otherwise. |
 | Someone widens an allowlist by mistake | It is a diff in one spec file; the spec check refuses write tools; `spec.loaded` records the allowlist digest each start, so a change is visible in the audit log too. |
-| A forged `IncidentSuspected` or `AgentAnswered` | Refused at `POST /v1/events` (hub-only types), as `ReviewDecided` is today. |
+| A forged `IncidentSuspected`, `IncidentOpened` or `IncidentClosed` | Refused at `POST /v1/events` (hub-only types, and `hub` as a source), and refused again by the dispatcher if one arrives from the queue, the bus or a file: they are only ever created mid-chain. |
+| Two agents are handed the same thread ID (an alert named like a change ticket) | Each agent's memory of a thread is keyed by team, agent and thread, so one cannot overwrite the other's state or paused review. An alert ID may not start with `INC-`. |
+| Outside text carries a credential | Redacted when the event is accepted, before it can reach a card, a prompt, a review draft or the audit log. Audit also redacts credential-looking strings. |
 
 ## 9. Build order (after this design is confirmed)
 
@@ -371,8 +375,11 @@ Small PRs, each with tests and green CI, all on demo data:
    cannot be cut short.
 4. **Ops watch (built)** on demo alerts: alert card in Production health, on-call owner, asks
    `recent_changes`, closes on `AlertResolved`, eval, `make event E=alert`. No review drafts yet.
-5. **Incident orchestrator:** emitted events, correlation rule, incident card, card folding, story
-   eval, `make event-story` for an alert after a deploy.
+5. **Incident orchestrator (built):** emitted hub-only events, the correlation rule in Ops watch,
+   the incident card on thread `INC-<alert>`, a `suggest_rollback` Review for the on-call person,
+   card folding, `make incident-story`. It asks `open_alerts` and `recent_changes`; `test_health`
+   and `known_facts` wait for Quality and Knowledge. Release links only the nearest suspected
+   change.
 6. **Investigate step:** the `findings` part, the step on Ops watch and the orchestrator, the
    on/off invariant eval, the guardrail wording in `CLAUDE.md`.
 7. **Eval harness** in CI (can land earlier if the YAML files grow first).

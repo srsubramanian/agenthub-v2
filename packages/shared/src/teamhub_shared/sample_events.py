@@ -174,6 +174,18 @@ STORY = [
 ]
 
 
+# An incident: a deploy, then an alert on the same service, then it resolves.
+INCIDENT_STORY = [
+    ("deployed", "settlement-service 4.2.0 reaches production: the release card says released"),
+    (
+        "alert",
+        "a sev2 alert on the same service: Ops watch posts an alert card, sees the deploy "
+        "and hands over; the incident card appears and a rollback suggestion goes to priya.n",
+    ),
+    ("alert-resolved", "the alert resolves: the incident closes and the suggestion is withdrawn"),
+]
+
+
 def post(api: str, event: HubEvent, token: str | None = None) -> dict:
     if not api.startswith(("http://", "https://")):
         raise ValueError("--api must be an http(s) URL")
@@ -188,7 +200,7 @@ def post(api: str, event: HubEvent, token: str | None = None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="sample_events", description=__doc__.split("\n")[0])
-    p.add_argument("event", choices=[*samples(CHANGE, TEAM, None), "story"])
+    p.add_argument("event", choices=[*samples(CHANGE, TEAM, None), "story", "incident-story"])
     p.add_argument("--api", default="http://localhost:8000")
     p.add_argument("--change", default=CHANGE)
     p.add_argument("--team", default=TEAM)
@@ -198,7 +210,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--print", action="store_true", help="Print the event instead of sending it")
     args = p.parse_args(argv)
 
-    steps = STORY if args.event == "story" else [(args.event, "")]
+    stories = {"story": STORY, "incident-story": INCIDENT_STORY}
+    steps = stories.get(args.event, [(args.event, "")])
+    if args.event == "incident-story":
+        args.alert = args.alert or f"ALR-{uuid4().hex[:5]}"  # one alert for the whole story
     for i, (name, note) in enumerate(steps):
         event = samples(args.change, args.team, args.raw_id, args.alert)[name]()
         if args.print:

@@ -18,11 +18,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from teamhub_shared import audit
 from teamhub_shared.connectors.base import Alert, ChangeTicket, OnCallShift, PipelineRun
-from teamhub_shared.models import EventType, HubEvent, Source
+from teamhub_shared.models import HUB_ONLY_EVENTS, EventType, HubEvent, Source
 from teamhub_shared.parts import looks_like_pan
 
 GATEWAY = "tool-gateway"  # audit actor for refusals, failures and redactions
@@ -57,6 +57,14 @@ class WindowArgs(_Args):
 class HubEventsArgs(_Args):
     types: list[EventType] = Field(min_length=1, max_length=8)
     minutes: int = Field(default=120, ge=1, le=1440)
+
+    @field_validator("types")
+    @classmethod
+    def _outside_events_only(cls, types: list[EventType]) -> list[EventType]:
+        # Review decisions and the hub's own incident events are not for agents to read back.
+        if any(t in HUB_ONLY_EVENTS for t in types):
+            raise ValueError("hub-only event types cannot be read with this tool")
+        return types
 
 
 @dataclass(frozen=True)
@@ -120,6 +128,8 @@ class MemoryEventHistory:
 class ApiEventHistory:
     """The hub's stored events, read from the API (``GET /v1/events``)."""
 
+    PAGE = 200
+
     def __init__(self, base_url: str, client: Any | None = None) -> None:
         import httpx  # noqa: PLC0415 - only the worker needs it
 
@@ -127,10 +137,14 @@ class ApiEventHistory:
         self.client = client or httpx.Client(timeout=10)
 
     def recent(self, team: str, types: list[EventType], minutes: int) -> list[HubEvent]:
-        res = self.client.get(self.url, params={"team": team, "limit": 200})
+        res = self.client.get(self.url, params={"team": team, "limit": self.PAGE})
         res.raise_for_status()
         since = datetime.now(UTC) - timedelta(minutes=minutes)
         events = [HubEvent.model_validate(e) for e in res.json()]
+        if len(events) >= self.PAGE and min(e.occurred_at for e in events) > since:
+            # The page is full and does not reach back far enough: older events in the window
+            # are missing, so "none found" would be a guess. Fail instead (unknown, not empty).
+            raise RuntimeError(f"more than {self.PAGE} events in the last {minutes} minutes")
         return [e for e in events if e.type in types and e.occurred_at >= since]
 
 

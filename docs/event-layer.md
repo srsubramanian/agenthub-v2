@@ -30,7 +30,7 @@ system of record ──adapter──▶ POST /v1/events ──▶ bus ──▶ 
 | Piece | Where | Notes |
 | --- | --- | --- |
 | `HubEvent` and typed `data` per type | `teamhub_shared.models` | `type`, `source`, `raw_id`, `team`, `ref`, `occurred_at`, `data`. `key = source:raw_id` is the idempotency key. Cardholder-looking strings are refused. |
-| Event types | `EventType` | `BuildFailed`, `BuildPassed`, `TestRunFinished`, `DeployFinished`, `TicketMoved`, `AlertFired`, `AlertResolved`, `ReviewDecided`. The value is the EventBridge `detail-type`. |
+| Event types | `EventType` | `BuildFailed`, `BuildPassed`, `TestRunFinished`, `DeployFinished`, `TicketMoved`, `AlertFired`, `AlertResolved`, `ReviewDecided`, and the hub-only `IncidentSuspected`, `IncidentOpened`, `IncidentClosed` that agents' rules emit inside the worker (`docs/specialist-agents.md`). The value is the EventBridge `detail-type`. |
 | Buses | `teamhub_shared.events` | `EventBridgeBus` (prod), `MemoryBus` (tests). Locally the API's store is the queue. |
 | Front door | `POST /v1/events` | Bearer token from `TEAMHUB_EVENTS_INGEST_TOKEN` (unset = local only). 202 with `{key, duplicate}`. |
 | Local queue | `GET /v1/events/pull` | Long poll, each event handed out once. Only with `env=local` and `TEAMHUB_EVENT_BUS=local`. |
@@ -48,6 +48,7 @@ system of record ──adapter──▶ POST /v1/events ──▶ bus ──▶ 
 | `release.change-signals` | builds, test runs, deploys, ticket moves that carry `change_id` | Release | the change ticket |
 | `quality.unlinked-runs` | failed builds and test runs with no `change_id` | Quality (not enabled) | the run ID |
 | `ops_watch.alerts` | `AlertFired`, `AlertResolved` | Ops watch | the alert ID |
+| `incident.suspected` | `IncidentSuspected`, `IncidentClosed` (hub-only) | Incident orchestrator | `INC-<alert ID>` |
 | `review.decided` | `ReviewDecided` | the agent that asked | the review's thread |
 
 Routes to agents that are not enabled are audited as `wake.skipped`, so the record shows what would
@@ -102,6 +103,8 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
 | `consult.asked` | the asking agent | a typed question to another agent: question, arguments, who answers |
 | `consult.answered` | the answering agent | with the answer's source ids |
 | `consult.refused`, `consult.failed`, `consult.timeout` | `consult-bus` | not on the asker's list, bad arguments or over budget; the answerer failed; too slow |
+| `event.emitted` | the agent, or `event-router` for an announcement | a rule emitted a hub-only event |
+| `event.refused`, `event.dropped` | `event-router` | a hub-only incident event arrived from outside; a chain passed 4 rounds |
 | `spec.loaded` | `worker` | at start: each agent's version, status and permissions digest |
 | `spec.refused` | `event-router` | a run's card or review was outside the agent's spec; nothing was posted |
 | `review.requested`, `review.withdrawn`, `review.<decision>` | agent or reviewer | review lifecycle |
@@ -144,7 +147,9 @@ uv run python -m teamhub_shared.sample_events build-failed --raw-id demo-1   # r
 Other samples: `tests-failed`, `tests-passed`, `deployed`, `ticket-approved`, `ticket-on-hold`,
 `alert` and `alert-resolved` (Ops watch posts and closes an incident card in Production health;
 fire `deployed` first and the card names CHG-1042 as a possible related change; use
-`--alert ALR-2041` to give the alert a fixed ID). Approve or
+`--alert ALR-2041` to give the alert a fixed ID). `make incident-story` plays a deploy, an alert
+and its resolve: the incident card appears, a rollback suggestion goes to priya.n's inbox, and
+both close. Approve or
 reject the hold in the Inbox to see the decision go back to the agent (`review.approve` in the
 worker log).
 

@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from teamhub_shared import audit
 from teamhub_shared.config import Settings, get_settings
-from teamhub_shared.models import EventAccepted, EventType, HubEvent
+from teamhub_shared.models import HUB_ONLY_EVENTS, HUB_SOURCE, EventAccepted, HubEvent
 
 from teamhub_api.deps import PublisherDep, StoreDep
 
@@ -49,9 +49,13 @@ async def accept_event(
     signed-in person is the review's named approver (``routes/reviews.py``). Accepting one from
     outside would let any caller approve an agent's review.
     """
-    if event.type == EventType.review_decided:
+    if event.type in HUB_ONLY_EVENTS or event.source == HUB_SOURCE:
+        # "hub" as a source is the hub's own name: an outside caller using it could claim the
+        # key of an event the hub is about to create, which would then be dropped as a duplicate.
+        # Also the incident events agents emit: accepting one from outside would let any caller
+        # wake the orchestrator or fold another agent's card.
         audit.record(actor, "event.refused", event.ref, {"key": event.key, "type": event.type})
-        raise HTTPException(403, "ReviewDecided events come only from the hub's review inbox")
+        raise HTTPException(403, f"{event.type.value} from 'hub' comes only from the hub itself")
     try:
         return await publisher.accept(store, event, actor)
     except Exception as exc:

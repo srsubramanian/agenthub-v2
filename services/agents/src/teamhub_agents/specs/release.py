@@ -13,7 +13,7 @@ def _has_change(e: HubEvent) -> bool:
 SPEC = AgentSpec(
     name=AgentName.release,
     kind="specialist",
-    version="1.1.0",
+    version="1.2.0",
     status="live",
     thread_kind="change",
     build=release.build_graph,
@@ -29,6 +29,9 @@ SPEC = AgentSpec(
                     EventType.test_run_finished,
                     EventType.deploy_finished,
                     EventType.ticket_moved,
+                    # An incident names this change as a possible cause: the card links to it.
+                    EventType.incident_opened,
+                    EventType.incident_closed,
                 }
             ),
             _has_change,
