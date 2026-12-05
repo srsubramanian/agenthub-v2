@@ -63,10 +63,12 @@ def test_cardholder_looking_text_is_rejected():
 
 
 def test_long_words_are_clipped_to_the_card_frame():
-    answer = {"title": "t" * 300, "why": "w" * 300, "summary": "s"}
+    answer = {"title": "t" * 300, "why": "w" * 300, "summary": "s " * 400}
     out = _release(FakeLLM(answer))
     card = out["cards"][0]
     assert len(card.title) <= 120 and len(card.why) <= 200
+    assert card.parts[0].type == "text" and len(card.parts[0].text) <= 280
+    assert card.part_issues == []
 
 
 def test_briefing_uses_the_model_too():

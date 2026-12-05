@@ -13,7 +13,7 @@ from typing import Any
 from teamhub_shared import audit
 from teamhub_shared.llm import ClaudeJSON, LLMError
 from teamhub_shared.models import AgentName, Card
-from teamhub_shared.parts import looks_like_pan
+from teamhub_shared.parts import MAX_TEXT, looks_like_pan
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ WORDING_SCHEMA: dict[str, Any] = {
     "properties": {
         "title": {"type": "string", "description": "At most 80 characters"},
         "why": {"type": "string", "description": "One line, at most 160 characters"},
-        "summary": {"type": "string", "description": "Two or three plain sentences"},
+        "summary": {"type": "string", "description": "Two short sentences, at most 240 characters"},
     },
     "required": ["title", "why", "summary"],
     "additionalProperties": False,
@@ -50,7 +50,7 @@ def reword(llm: ClaudeJSON | None, agent: AgentName, card: Card, facts: dict[str
         log.warning("card wording failed (%s); keeping the rules' words", exc)
         return card
     title, why, summary = (
-        _clip(out.get(k) or "", n) for k, n in (("title", 120), ("why", 200), ("summary", 600))
+        _clip(out.get(k) or "", n) for k, n in (("title", 120), ("why", 200), ("summary", MAX_TEXT))
     )
     if not title or not why or any(looks_like_pan(s) for s in (title, why, summary)):
         log.warning("card wording unusable; keeping the rules' words")

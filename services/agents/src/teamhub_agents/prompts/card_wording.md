@@ -14,8 +14,8 @@ Return `{"title": "...", "why": "...", "summary": "..."}`:
 - `title`: at most 80 characters. Name the thing and its state, for example
   "Settlement 4.2 at risk: main is red 3 hours before the window".
 - `why`: one line, at most 160 characters, saying why this card is on the canvas now.
-- `summary`: two or three plain sentences: what happened, what it means for the team today, and the
-  one next step a person might take. Say "a named approver decides" for anything that would hold,
+- `summary`: at most 240 characters (the card shows no more), in two short sentences: what happened
+  and the one next step a person might take. Say "a named approver decides" for anything that would hold,
   roll back, page or post.
 
 Rules:
