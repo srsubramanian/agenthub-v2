@@ -615,6 +615,246 @@
         }
       }
     },
+    "/v1/teams/{team}/workstreams": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "List Workstreams",
+        "description": "Who owns which slice of each area. Areas with none defined get one unowned default.",
+        "operationId": "list_workstreams_v1_teams__team__workstreams_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Workstream"
+                  },
+                  "title": "Response List Workstreams V1 Teams  Team  Workstreams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Define Workstreams",
+        "description": "Internal: set the team's workstreams (order matters: an area's first is its default).\nExisting owners are kept unless the definition names one.",
+        "operationId": "define_workstreams_v1_teams__team__workstreams_put",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Workstream"
+                },
+                "title": "Workstreams"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Workstream"
+                  },
+                  "title": "Response Define Workstreams V1 Teams  Team  Workstreams Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/teams/{team}/workstreams/{ws_id}/claim": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Claim Workstream",
+        "description": "Claim an unowned workstream. Takes effect at once; the team lead is told and can undo it.",
+        "operationId": "claim_workstream_v1_teams__team__workstreams__ws_id__claim_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "ws_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ws Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workstream"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/teams/{team}/workstreams/{ws_id}/release": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Release Workstream",
+        "description": "The owner gives a workstream up, or the team lead undoes a claim.",
+        "operationId": "release_workstream_v1_teams__team__workstreams__ws_id__release_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "ws_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ws Id"
+            }
+          },
+          {
+            "name": "x-teamhub-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "anonymous",
+              "title": "X-Teamhub-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workstream"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/edits/{edit_id}": {
       "get": {
         "tags": [
@@ -1547,6 +1787,14 @@
           "label": {
             "type": "string",
             "title": "Label"
+          },
+          "workstreams": {
+            "items": {
+              "$ref": "#/components/schemas/Workstream"
+            },
+            "type": "array",
+            "title": "Workstreams",
+            "description": "Owned slices of the area, first is the default"
           }
         },
         "type": "object",
@@ -1998,6 +2246,26 @@
             "title": "Notes",
             "description": "Recent team notes"
           },
+          "lead": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead",
+            "description": "Team lead: told about claims, can undo"
+          },
+          "break_in_urgency": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Break In Urgency",
+            "description": "Cards at or above this score break into every view, owner or not",
+            "default": 85
+          },
           "generated_at": {
             "type": "string",
             "format": "date-time",
@@ -2078,6 +2346,18 @@
             ],
             "title": "Owner",
             "description": "Hub user who owns the subject of the card"
+          },
+          "workstream": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workstream",
+            "description": "Workstream inside the area (e.g. vuln-break-fixes); none = the area's first"
           },
           "audience": {
             "items": {
@@ -4061,6 +4341,72 @@
           "team"
         ],
         "title": "Visibility"
+      },
+      "Workstream": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+            "title": "Id"
+          },
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "area": {
+            "$ref": "#/components/schemas/Area"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "backup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At",
+            "description": "Server-set when claimed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "team",
+          "area",
+          "label"
+        ],
+        "title": "Workstream",
+        "description": "A slice of an area that one person owns, e.g. vulnerability break-fixes inside Security.\n\nThe owner's canvas opens on this area. Anyone may claim an unowned workstream; it takes effect\nat once and the team lead is told and can undo it. Only the owner changes the workstream's\ncards on the team canvas; everyone else can ask, watch and add notes."
       }
     }
   }

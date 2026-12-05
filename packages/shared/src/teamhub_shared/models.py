@@ -99,6 +99,10 @@ class Card(BaseModel):
     )
     urgency: int = Field(ge=0, le=100)
     owner: str | None = Field(default=None, description="Hub user who owns the subject of the card")
+    workstream: str | None = Field(
+        default=None,
+        description="Workstream inside the area (e.g. vuln-break-fixes); none = the area's first",
+    )
     audience: list[str] = Field(
         default_factory=list, description="Hub users this card concerns (ranks it higher in Me)"
     )
@@ -294,9 +298,32 @@ class OnCallSlot(BaseModel):
     until: datetime | None = None
 
 
+WorkstreamId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,47}$")]
+
+
+class Workstream(BaseModel):
+    """A slice of an area that one person owns, e.g. vulnerability break-fixes inside Security.
+
+    The owner's canvas opens on this area. Anyone may claim an unowned workstream; it takes effect
+    at once and the team lead is told and can undo it. Only the owner changes the workstream's
+    cards on the team canvas; everyone else can ask, watch and add notes.
+    """
+
+    id: WorkstreamId
+    team: str
+    area: Area
+    label: str = Field(min_length=1, max_length=60)
+    owner: str | None = None
+    backup: str | None = None
+    claimed_at: datetime | None = Field(default=None, description="Server-set when claimed")
+
+
 class AreaInfo(BaseModel):
     id: Area
     label: str
+    workstreams: list[Workstream] = Field(
+        default_factory=list, description="Owned slices of the area, first is the default"
+    )
 
 
 class Briefing(BaseModel):
@@ -322,6 +349,13 @@ class CanvasSnapshot(BaseModel):
         default_factory=list, description="The viewer's kept, unshared edits"
     )
     notes: list[CardNote] = Field(default_factory=list, description="Recent team notes")
+    lead: str | None = Field(default=None, description="Team lead: told about claims, can undo")
+    break_in_urgency: int = Field(
+        default=85,
+        ge=0,
+        le=100,
+        description="Cards at or above this score break into every view, owner or not",
+    )
     generated_at: datetime = Field(default_factory=_now)
 
 

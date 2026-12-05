@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Who approves a real-world action asked for on the canvas when the card has no owner. Who
     # approves which review type is an open decision; keep it in config until it is settled.
     default_approver: str = "release-manager"
+    # Team lead per team, e.g. {"payments-core": "priya.n"}. Told when someone claims a workstream
+    # and can undo the claim. Who leads which team is an open decision, so it lives in config.
+    team_leads: dict[str, str] = {}
+    # Cards at or above this urgency break into every person's view, even outside their area.
+    break_in_urgency: int = 85
     # Prod validation (docs/prod-validation.md). When the suite is expected to run, as JSON, e.g.
     # [{"team": "payments-core", "suite": "prod-validation", "times": ["07:00"],
     #   "timezone": "America/New_York"}]. Empty means no missed-run alerts.

@@ -25,6 +25,7 @@ from teamhub_shared.parts import catalog_schema, looks_like_pan
 from teamhub_shared.queries import APPROVED_QUERIES
 
 from teamhub_api.assistant.graph import Assistant
+from teamhub_api.ownership import may_change, team_workstreams
 from teamhub_api.store import Store
 
 OPEN = {EditStatus.preview, EditStatus.kept}
@@ -206,6 +207,15 @@ async def share(store: Store, edit_id: str, user: str) -> CanvasEdit:
         card = await store.get_card(cid)
         if card is not None and card.team == edit.team:
             current[cid] = card
+    workstreams = await team_workstreams(store, edit.team)
+    for card in current.values():
+        blocked = may_change(card, workstreams, user)
+        if blocked is not None:
+            raise HTTPException(
+                403,
+                f"only {blocked.owner} can change cards in {blocked.label} on the team canvas; "
+                "keep the change for yourself, ask them, or add a note",
+            )
     changed, _, issues = apply_ops(current, edit.ops)
     if issues:
         raise HTTPException(409, "the canvas changed and this edit no longer fits: " + issues[0])

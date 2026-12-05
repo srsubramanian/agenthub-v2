@@ -10,7 +10,11 @@ It runs inside the existing portal shell; `index.html` + `src/dev.tsx` are only 
 - `src/App.tsx`: loads the team's canvas snapshot and re-reads it on live events.
 - `src/components/TeamCanvas.tsx`: the single non-scrolling screen: `BriefingStrip` (headline,
   on-call, lens: Me or My team), area tiles (`AreaTile`), the quiet rail for calm areas, and the
-  drill-down `DetailPanel`.
+  drill-down `DetailPanel`. Three depth levels on one screen: team canvas; one area in full
+  (`AreaView`: cards by workstream, other areas in the left `AreaRail`, `Breadcrumb` on top); one
+  card in the `DetailPanel` on the right. Owners land on their own area. Escape goes up a level.
+- `src/canvas/ownership.ts`: workstream helpers (home area, who may change a card, break-ins: cards
+  at or above `break_in_urgency` for everyone, plus work that touches what you own).
 - `src/canvas/rank.ts`: ranking and layout. The lens changes ranking, never the data.
 - `src/components/CardView.tsx`: the fixed card frame in three sizes (hero, tile, detail).
 - `src/components/parts/PartView.tsx`: one renderer per catalog part, plus tile summaries.

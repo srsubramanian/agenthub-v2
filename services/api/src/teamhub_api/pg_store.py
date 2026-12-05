@@ -22,6 +22,7 @@ from teamhub_shared.models import (
     InboxItem,
     OnCallSlot,
     ValidationRun,
+    Workstream,
 )
 from teamhub_shared.queries import QueryResolver
 
@@ -194,6 +195,28 @@ class PostgresStore(Store):
                 "INSERT INTO teams (id, name, on_call) VALUES (%s, %s, %s) "
                 "ON CONFLICT (id) DO UPDATE SET on_call = EXCLUDED.on_call, updated_at = now()",
                 (team, team, Jsonb([s.model_dump(mode="json") for s in slots])),
+            )
+
+    # --- workstreams ------------------------------------------------------------------------------
+
+    async def list_workstreams(self, team: str) -> list[Workstream]:
+        async with self.pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT doc FROM workstreams WHERE team = %s ORDER BY position, id", (team,)
+                )
+            ).fetchall()
+        return [Workstream.model_validate(r["doc"]) for r in rows]
+
+    async def _write_workstream(self, ws: Workstream, position: int | None = None) -> None:
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO workstreams (team, id, area, position, owner, doc) "
+                "VALUES (%s, %s, %s, COALESCE(%s, 0), %s, %s) "
+                "ON CONFLICT (team, id) DO UPDATE SET area = EXCLUDED.area, "
+                "position = COALESCE(%s, workstreams.position), owner = EXCLUDED.owner, "
+                "doc = EXCLUDED.doc, updated_at = now()",
+                (ws.team, ws.id, ws.area.value, position, ws.owner, _doc(ws), position),
             )
 
     # --- edits ------------------------------------------------------------------------------------

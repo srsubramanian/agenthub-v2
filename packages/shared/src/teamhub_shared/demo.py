@@ -6,10 +6,24 @@ decisions; replace this with agent output once the Release and Briefing agents r
 
 from datetime import UTC, datetime, timedelta
 
-from teamhub_shared.models import AgentName, Area, Card, CardKind, Source
+from teamhub_shared.models import AgentName, Area, Card, CardKind, Source, Workstream
 
 DEMO_TEAM = "payments-core"
 DEMO_TEAM_NAME = "Payments Core"
+
+
+def demo_workstreams(team: str = DEMO_TEAM) -> list[Workstream]:
+    """Who owns what on the demo team. Audit evidence is left unowned so it can be claimed."""
+    rows = [
+        ("releases", Area.changes, "Releases", "priya.n", "marco.d"),
+        ("test-automation", Area.testing, "Test automation", "marco.d", "sam.k"),
+        ("vuln-break-fixes", Area.security, "Vulnerability break-fixes", "ana.r", "sam.k"),
+        ("audit-evidence", Area.security, "Audit evidence", None, None),
+    ]
+    return [
+        Workstream(id=i, team=team, area=a, label=label, owner=owner, backup=backup)
+        for i, a, label, owner, backup in rows
+    ]
 
 
 def demo_cards(team: str = DEMO_TEAM, now: datetime | None = None) -> list[Card]:
@@ -283,6 +297,7 @@ def demo_cards(team: str = DEMO_TEAM, now: datetime | None = None) -> list[Card]
             "why": "New high-severity finding, fix due in 14 days",
             "urgency": 30,
             "owner": "ana.r",
+            "workstream": "vuln-break-fixes",
             "parts": [
                 {
                     "type": "callout",
@@ -292,6 +307,46 @@ def demo_cards(team: str = DEMO_TEAM, now: datetime | None = None) -> list[Card]
                 {"type": "countdown", "label": "Fix due", "at": at(14 * 24 * 60)},
             ],
             "sources": [Source(system="scanner", ref="SEC-dep-scan")],
+        },
+        {
+            "agent": AgentName.knowledge,
+            "thread_id": "VUL-305",
+            "kind": CardKind.info,
+            "area": Area.security,
+            "workstream": "vuln-break-fixes",
+            "title": "Base image fix for settlement-service due in 3 days",
+            "why": "High finding; its fix is in run-881, which is red",
+            "urgency": 52,
+            "owner": "ana.r",
+            "parts": [
+                {"type": "countdown", "label": "Fix due", "at": at(3 * 24 * 60)},
+                {
+                    "type": "status_list",
+                    "title": "Break-fix steps",
+                    "items": [
+                        {"label": "Triaged", "status": "ok", "detail": "High"},
+                        {"label": "Fix merged", "status": "ok", "detail": "PR 476"},
+                        {"label": "Build green", "status": "fail", "detail": "run-881"},
+                        {"label": "In prod", "status": "pending"},
+                    ],
+                },
+            ],
+            "sources": [
+                Source(system="scanner", ref="VUL-305"),
+                Source(system="ci", ref="run-881"),
+            ],
+        },
+        {
+            "agent": AgentName.knowledge,
+            "thread_id": "AUD-44",
+            "kind": CardKind.info,
+            "area": Area.security,
+            "workstream": "audit-evidence",
+            "title": "Q4 access review evidence due in 10 days",
+            "why": "Quarterly evidence for the access review; no one owns it yet",
+            "urgency": 26,
+            "parts": [{"type": "progress", "label": "Accounts reviewed", "done": 14, "total": 20}],
+            "sources": [Source(system="grc", ref="AUD-44")],
         },
         {
             "agent": AgentName.briefing,

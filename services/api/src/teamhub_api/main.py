@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from teamhub_shared import audit
 from teamhub_shared.config import get_settings
 from teamhub_shared.connectors.fake import demo_systems
-from teamhub_shared.demo import DEMO_TEAM, DEMO_TEAM_NAME, demo_cards
+from teamhub_shared.demo import DEMO_TEAM, DEMO_TEAM_NAME, demo_cards, demo_workstreams
 from teamhub_shared.models import OnCallSlot
 
 from teamhub_api import ws
@@ -24,6 +24,7 @@ async def seed_demo(store: Store) -> None:
     if await store.list_cards(DEMO_TEAM, include_expired=True, include_hidden=True):
         return
     await store.set_team_name(DEMO_TEAM, DEMO_TEAM_NAME)
+    await store.define_workstreams(DEMO_TEAM, demo_workstreams(DEMO_TEAM), actor="demo.seed")
     for card in demo_cards(DEMO_TEAM):
         await store.save_card(card, author=str(card.agent), change="demo.seed")
     await store.set_on_call(

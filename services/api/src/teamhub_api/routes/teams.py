@@ -1,8 +1,15 @@
 from fastapi import APIRouter
 from teamhub_shared import audit
-from teamhub_shared.models import AskRequest, CanvasEdit, CanvasEvent, CanvasSnapshot, OnCallSlot
+from teamhub_shared.models import (
+    AskRequest,
+    CanvasEdit,
+    CanvasEvent,
+    CanvasSnapshot,
+    OnCallSlot,
+    Workstream,
+)
 
-from teamhub_api import editing
+from teamhub_api import editing, ownership
 from teamhub_api.canvas import build_snapshot, resolve_refs
 from teamhub_api.deps import AssistantDep, StoreDep, UserDep
 
@@ -42,3 +49,31 @@ async def set_on_call(team: str, slots: list[OnCallSlot], store: StoreDep) -> li
     """Internal: the Briefing agent posts who is on call. Production workers write to Aurora."""
     audit.record("briefing", "oncall.set", None, {"team": team, "slots": len(slots)})
     return await store.set_on_call(team, slots)
+
+
+@router.get("/{team}/workstreams", response_model=list[Workstream])
+async def list_workstreams(team: str, store: StoreDep) -> list[Workstream]:
+    """Who owns which slice of each area. Areas with none defined get one unowned default."""
+    return await ownership.team_workstreams(store, team)
+
+
+@router.put("/{team}/workstreams", response_model=list[Workstream])
+async def define_workstreams(
+    team: str, workstreams: list[Workstream], store: StoreDep, user: UserDep
+) -> list[Workstream]:
+    """Internal: set the team's workstreams (order matters: an area's first is its default).
+    Existing owners are kept unless the definition names one."""
+    audit.record(user, "workstreams.define", None, {"team": team, "count": len(workstreams)})
+    return await store.define_workstreams(team, workstreams, actor=user)
+
+
+@router.post("/{team}/workstreams/{ws_id}/claim", response_model=Workstream)
+async def claim_workstream(team: str, ws_id: str, store: StoreDep, user: UserDep) -> Workstream:
+    """Claim an unowned workstream. Takes effect at once; the team lead is told and can undo it."""
+    return await ownership.claim(store, team, ws_id, user)
+
+
+@router.post("/{team}/workstreams/{ws_id}/release", response_model=Workstream)
+async def release_workstream(team: str, ws_id: str, store: StoreDep, user: UserDep) -> Workstream:
+    """The owner gives a workstream up, or the team lead undoes a claim."""
+    return await ownership.release(store, team, ws_id, user)

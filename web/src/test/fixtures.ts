@@ -37,5 +37,6 @@ export const snapshot = (cards: Card[], over: Partial<CanvasSnapshot> = {}): Can
   on_call: [{ role: "Primary", person: "Priya N." }],
   areas: AREAS,
   cards,
+  break_in_urgency: 85,
   ...over,
 });

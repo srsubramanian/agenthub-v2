@@ -10,6 +10,9 @@ systems of record; those belong to the agent workers.
 - `routes/cards.py`: `/v1/cards` (list sorted by urgency, lens filter, pin, internal upsert).
 - `routes/teams.py`: `/v1/teams/{team}/canvas` (one snapshot: briefing strip, on-call, areas,
   cards with data refs resolved) and the internal on-call upsert. Snapshot logic is in `canvas.py`.
+- `ownership.py` + `routes/teams.py` `/v1/teams/{team}/workstreams`: owned slices of an area. Anyone
+  claims an unowned one (`/claim`, at once; the lead in `TEAMHUB_TEAM_LEADS` gets an inbox notice
+  and can `/release` it). Sharing an edit to a card in someone else's workstream is refused (403).
 - `routes/parts.py`: `/v1/catalog/parts` and `/v1/catalog/queries`, so agents can learn the catalog.
 - `routes/reviews.py`: `/v1/reviews/{thread_id}/decision`: records a `ReviewDecision` and resumes the
   paused agent run (resume wiring lands with the Postgres checkpointer).

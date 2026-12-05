@@ -227,6 +227,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/teams/{team}/workstreams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workstreams
+         * @description Who owns which slice of each area. Areas with none defined get one unowned default.
+         */
+        get: operations["list_workstreams_v1_teams__team__workstreams_get"];
+        /**
+         * Define Workstreams
+         * @description Internal: set the team's workstreams (order matters: an area's first is its default).
+         *     Existing owners are kept unless the definition names one.
+         */
+        put: operations["define_workstreams_v1_teams__team__workstreams_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team}/workstreams/{ws_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Workstream
+         * @description Claim an unowned workstream. Takes effect at once; the team lead is told and can undo it.
+         */
+        post: operations["claim_workstream_v1_teams__team__workstreams__ws_id__claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team}/workstreams/{ws_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Workstream
+         * @description The owner gives a workstream up, or the team lead undoes a claim.
+         */
+        post: operations["release_workstream_v1_teams__team__workstreams__ws_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/edits/{edit_id}": {
         parameters: {
             query?: never;
@@ -583,6 +648,11 @@ export interface components {
             id: components["schemas"]["Area"];
             /** Label */
             label: string;
+            /**
+             * Workstreams
+             * @description Owned slices of the area, first is the default
+             */
+            workstreams?: components["schemas"]["Workstream"][];
         };
         /**
          * ArtifactFile
@@ -782,6 +852,17 @@ export interface components {
              */
             notes?: components["schemas"]["CardNote"][];
             /**
+             * Lead
+             * @description Team lead: told about claims, can undo
+             */
+            lead?: string | null;
+            /**
+             * Break In Urgency
+             * @description Cards at or above this score break into every view, owner or not
+             * @default 85
+             */
+            break_in_urgency: number;
+            /**
              * Generated At
              * Format: date-time
              */
@@ -824,6 +905,11 @@ export interface components {
              * @description Hub user who owns the subject of the card
              */
             owner?: string | null;
+            /**
+             * Workstream
+             * @description Workstream inside the area (e.g. vuln-break-fixes); none = the area's first
+             */
+            workstream?: string | null;
             /**
              * Audience
              * @description Hub users this card concerns (ranks it higher in Me)
@@ -1652,6 +1738,32 @@ export interface components {
          * @enum {string}
          */
         Visibility: "private" | "team";
+        /**
+         * Workstream
+         * @description A slice of an area that one person owns, e.g. vulnerability break-fixes inside Security.
+         *
+         *     The owner's canvas opens on this area. Anyone may claim an unowned workstream; it takes effect
+         *     at once and the team lead is told and can undo it. Only the owner changes the workstream's
+         *     cards on the team canvas; everyone else can ask, watch and add notes.
+         */
+        Workstream: {
+            /** Id */
+            id: string;
+            /** Team */
+            team: string;
+            area: components["schemas"]["Area"];
+            /** Label */
+            label: string;
+            /** Owner */
+            owner?: string | null;
+            /** Backup */
+            backup?: string | null;
+            /**
+             * Claimed At
+             * @description Server-set when claimed
+             */
+            claimed_at?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -2039,6 +2151,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnCallSlot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workstreams_v1_teams__team__workstreams_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workstream"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    define_workstreams_v1_teams__team__workstreams_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Workstream"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workstream"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_workstream_v1_teams__team__workstreams__ws_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                team: string;
+                ws_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workstream"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_workstream_v1_teams__team__workstreams__ws_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-teamhub-user"?: string;
+            };
+            path: {
+                team: string;
+                ws_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workstream"];
                 };
             };
             /** @description Validation Error */
