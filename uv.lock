@@ -1739,18 +1739,29 @@ version = "0.1.0"
 source = { editable = "services/api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "langgraph" },
     { name = "mcp" },
+    { name = "psycopg", extra = ["binary", "pool"] },
     { name = "teamhub-shared" },
     { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.optional-dependencies]
+aws = [
+    { name = "langchain-aws" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "langchain-aws", marker = "extra == 'aws'", specifier = ">=1.0" },
+    { name = "langgraph", specifier = ">=1.2" },
     { name = "mcp", specifier = ">=2.3" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
     { name = "teamhub-shared", editable = "packages/shared" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
+provides-extras = ["aws"]
 
 [[package]]
 name = "teamhub-shared"

@@ -1,13 +1,17 @@
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from teamhub_api.store import MemoryStore, get_store
+from teamhub_api.deps import StoreDep
 
 router = APIRouter()
 
 
 @router.websocket("/v1/live")
-async def live(ws: WebSocket, store: MemoryStore = Depends(get_store)) -> None:  # noqa: B008
-    """Stream LiveEvent envelopes (card.upserted, ...) to the canvas."""
+async def live(ws: WebSocket, store: StoreDep) -> None:
+    """Stream LiveEvent envelopes (card.upserted, edit.shared, note.created, ...) to the canvas.
+
+    Each API instance streams its own writes. With more than one instance, fan out through
+    Postgres LISTEN/NOTIFY on canvas_events (not wired yet).
+    """
     await ws.accept()
     store.listeners.add(ws)
     try:

@@ -13,10 +13,25 @@ systems of record; those belong to the agent workers.
 - `routes/parts.py`: `/v1/catalog/parts` and `/v1/catalog/queries`, so agents can learn the catalog.
 - `routes/reviews.py`: `/v1/reviews/{thread_id}/decision`: records a `ReviewDecision` and resumes the
   paused agent run (resume wiring lands with the Postgres checkpointer).
+- `routes/teams.py` also has `POST /v1/teams/{team}/ask` (chat bar and click-and-ask) and
+  `GET /v1/teams/{team}/events` (append-only canvas history).
+- `routes/edits.py`: `/v1/edits/{id}/keep|share|discard|undo`. Logic in `editing.py`: edits start
+  private (only the author sees a kept edit), share writes new card versions, undo writes the
+  previous version back as a newer one. History is never rewritten.
+- `assistant/`: the canvas assistant, a LangGraph run (`plan` -> `check` -> optional `review`
+  interrupt). `models.py` picks Bedrock when `TEAMHUB_BEDROCK_MODEL_ID` is set and `[aws]` is
+  installed, else offline keyword rules. Prompt in `assistant/prompts/`. The server validates every
+  op (`teamhub_shared.edits`); real-world actions become review inbox items, never direct.
+- `routes/cards.py` also: pin/unpin, notes (straight to team), `/versions` (card history).
+- `routes/inbox.py`: `/v1/inbox/{person}`.
 - `ws.py`: `/v1/live` WebSocket; sends `LiveEvent` envelopes.
 - `mcp_server.py`: read-only MCP tools (`list_cards`, `get_card`, `get_canvas`,
   `card_parts_catalog`) mounted at `/mcp`.
-- `store.py`: in-memory store for local/dev; Postgres implementation replaces it behind the same API.
+- `store.py`: the async `Store` interface and `MemoryStore` (used when `TEAMHUB_DATABASE_URL` is unset).
+  `pg_store.py`: `PostgresStore` and the async audit sink. `migrate.py` applies `migrations/`
+  (automatically at start-up unless `TEAMHUB_AUTO_MIGRATE=false`). With a database the assistant's
+  LangGraph runs use `AsyncPostgresSaver`, so a review can wait for hours.
+- `deps.py`: `StoreDep`, `AssistantDep`, `UserDep` (the `X-Teamhub-User` stand-in).
 - `export_openapi.py`: prints the OpenAPI schema (used by `make types`).
 
 ## Conventions
@@ -33,3 +48,5 @@ Local runs seed made-up cards for one team (`TEAMHUB_DEMO_DATA=false` turns it o
 `create_app(seed=False)`).
 
 Run: `make api` then open http://localhost:8000/docs. Test: `uv run pytest services/api -q`.
+Set `TEAMHUB_TEST_DATABASE_URL` to a scratch database to run the edit tests against Postgres too
+(its public schema is wiped).

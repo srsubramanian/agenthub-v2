@@ -1,5 +1,7 @@
 import type { Card, CardAction } from "../api/types";
 import { relative } from "../canvas/time";
+import { sameSelection, useEditing } from "../editing/context";
+import { AskBox } from "./AskBox";
 import { PartView, summarize } from "./parts/PartView";
 
 export type CardSize = "hero" | "tile" | "detail";
@@ -27,17 +29,30 @@ export function CardView({
   /** A tile with room to spare shows its first two parts instead of a summary line. */
   rich?: boolean;
 }) {
-  const parts = (card.parts ?? []).filter((p) => p.type !== "action_bar");
+  const editing = useEditing();
+  // Keep each part's index in the card so click-and-ask can point at it.
+  const parts = (card.parts ?? [])
+    .map((part, index) => ({ part, index }))
+    .filter(({ part }) => part.type !== "action_bar");
   const summary =
     size === "tile" && !rich
-      ? parts.map((p) => summarize(p, now)).find((s): s is string => Boolean(s))
+      ? parts.map(({ part }) => summarize(part, now)).find((s): s is string => Boolean(s))
       : null;
+  const previewing = !!card.id && !!editing?.previewIds.has(card.id);
+  const cardSelection = { card_id: card.id ?? null, part_index: null };
+  const askingCard = !!editing && sameSelection(editing.asking, cardSelection);
+  const askingPart = (index: number) =>
+    !!editing && sameSelection(editing.asking, { card_id: card.id ?? null, part_index: index });
+  const showParts = (size !== "tile" || rich) && parts.length > 0;
+  const partAsk = size !== "tile" && !!editing;
   const classes = [
     "th-card",
     `th-card--${size}`,
     card.urgency >= 70 ? "th-card--hot" : card.urgency >= 40 ? "th-card--warm" : "th-card--calm",
     dimmed ? "th-card--dimmed" : "",
     card.pinned ? "th-card--pinned" : "",
+    card.private_edit_id ? "th-card--private" : "",
+    previewing ? "th-card--preview" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -56,20 +71,74 @@ export function CardView({
       <header className="th-card__head">
         <h3 className="th-card__title">{title}</h3>
         <span className="th-card__badges">
+          {previewing && <span className="th-badge th-badge--preview">Preview</span>}
+          {card.private_edit_id && !previewing && (
+            <span className="th-badge th-badge--private">Only you see this</span>
+          )}
           {card.pinned && <span className="th-badge">Pinned</span>}
           {mine && <span className="th-badge th-badge--me">You</span>}
           <span className="th-card__urgency" aria-label={`Urgency ${card.urgency}`}>
             {card.urgency}
           </span>
+          {editing && card.id && (
+            <button
+              type="button"
+              className="th-card__ask"
+              aria-label={`Ask about ${card.title}`}
+              title="Ask Claude to change this card"
+              onClick={() => editing.startAsk(cardSelection)}
+            >
+              Ask
+            </button>
+          )}
         </span>
       </header>
+      {askingCard && <AskBox label={`Ask about ${card.title}`} />}
       <p className="th-card__why">{card.why}</p>
       {summary && <p className="th-card__summary">{summary}</p>}
-      {(size !== "tile" || rich) && parts.length > 0 && (
+      {showParts && (
         <div className="th-card__body">
-          {(size === "tile" ? parts.slice(0, 2) : parts).map((p, i) => (
-            <PartView key={i} part={p} now={now} />
-          ))}
+          {(size === "tile" ? parts.slice(0, 2) : parts).map(({ part, index }) =>
+            partAsk ? (
+              <div
+                key={index}
+                className={`th-card__part${askingPart(index) ? " th-card__part--selected" : ""}`}
+              >
+                <PartView part={part} now={now} />
+                <button
+                  type="button"
+                  className="th-card__part-ask"
+                  aria-label={`Ask about part ${index + 1} of ${card.title}`}
+                  title="Ask Claude to change this part"
+                  onClick={() => editing?.startAsk({ card_id: card.id ?? null, part_index: index })}
+                >
+                  Ask
+                </button>
+                {askingPart(index) && <AskBox label={`Ask about part ${index + 1}`} />}
+              </div>
+            ) : (
+              <PartView key={index} part={part} now={now} />
+            ),
+          )}
+        </div>
+      )}
+      {size === "detail" && card.private_edit_id && editing && (
+        <div className="th-card__private" role="group" aria-label="Your private change">
+          <span>Only you see this change.</span>
+          <button
+            type="button"
+            className="th-action th-action--primary"
+            onClick={() => editing.share(card.private_edit_id!)}
+          >
+            Share with team
+          </button>
+          <button
+            type="button"
+            className="th-action"
+            onClick={() => editing.discard(card.private_edit_id!)}
+          >
+            Discard
+          </button>
         </div>
       )}
       {size === "detail" && <CardMeta card={card} now={now} />}

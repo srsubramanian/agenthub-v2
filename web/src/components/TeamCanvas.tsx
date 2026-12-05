@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { CanvasSnapshot, Card, CardAction } from "../api/types";
 import { layoutCanvas, type Lens } from "../canvas/rank";
 import { useNow } from "../hooks/useNow";
@@ -14,12 +14,17 @@ export function TeamCanvas({
   snapshot,
   user,
   onPin,
+  onAddNote,
   initialLens = "team",
+  footer,
 }: {
   snapshot: CanvasSnapshot;
   user: string;
   onPin?: (card: Card) => void;
+  onAddNote?: (card: Card, text: string) => void;
   initialLens?: Lens;
+  /** The chat bar, when the host wires editing. */
+  footer?: ReactNode;
 }) {
   const now = useNow();
   const [lens, setLens] = useState<Lens>(initialLens);
@@ -79,10 +84,13 @@ export function TeamCanvas({
             onOpen={openCard}
             onAction={onAction}
             acknowledged={acknowledged}
+            notes={snapshot.notes ?? []}
+            onAddNote={onAddNote}
           />
         )}
       </div>
       <QuietRail groups={layout.quiet} onOpen={openCard} />
+      {footer}
     </div>
   );
 }

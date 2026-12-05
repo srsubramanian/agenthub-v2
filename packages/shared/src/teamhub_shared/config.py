@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     bedrock_model_id: str | None = None
     aws_region: str = "us-east-1"
     demo_data: bool = True  # seed made-up cards for one team; only honoured when env == "local"
+    # Apply migrations/*.sql at API start-up. Fine locally; production runs them as a deploy step.
+    auto_migrate: bool = True
+    migrations_dir: str = "migrations"
+    # Who approves a real-world action asked for on the canvas when the card has no owner. Who
+    # approves which review type is an open decision; keep it in config until it is settled.
+    default_approver: str = "release-manager"
 
 
 @lru_cache

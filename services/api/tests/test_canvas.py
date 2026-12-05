@@ -103,7 +103,7 @@ async def test_on_call_is_set_by_agents(client):
 
 
 async def test_demo_seed_fills_one_team(client):
-    seed_demo(get_store())
+    await seed_demo(get_store())
     snap = (await client.get("/v1/teams/payments-core/canvas")).json()
     assert snap["team_name"] == "Payments Core"
     assert snap["on_call"]

@@ -34,6 +34,33 @@ class MemoryAuditSink:
         self.entries.append(entry)
 
 
+class SyncPostgresAuditSink:
+    """For the agent worker (a short, synchronous process): one connection, one insert per entry.
+
+    Needs psycopg (``teamhub-agents[aws]``). The API uses its own async sink.
+    """
+
+    def __init__(self, conninfo: str) -> None:
+        import psycopg  # noqa: PLC0415 - optional dependency
+        from psycopg.types.json import Jsonb  # noqa: PLC0415
+
+        self._jsonb = Jsonb
+        self.conn = psycopg.connect(conninfo, autocommit=True)
+
+    def write(self, entry: AuditEntry) -> None:
+        self.conn.execute(
+            "INSERT INTO audit_log (at, actor, action, thread_id, detail) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (
+                entry.at,
+                entry.actor,
+                entry.action,
+                entry.thread_id,
+                self._jsonb(entry.model_dump(mode="json")["detail"]),
+            ),
+        )
+
+
 _sink: AuditSink = MemoryAuditSink()
 
 
