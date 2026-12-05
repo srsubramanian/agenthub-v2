@@ -1,4 +1,4 @@
-.PHONY: install dev-db api worker test lint fmt web web-test types migrate \
+.PHONY: install dev-db api worker listen event event-story test lint fmt web web-test types migrate \
 	runner runner-skills runner-ask runner-ask-v1
 
 install:            ## Python workspace + web deps
@@ -13,6 +13,16 @@ api:                ## API service on :8000
 
 worker:             ## Agent worker (runs one briefing locally)
 	uv run python -m teamhub_agents.worker --agent briefing --team payments-core
+
+listen:             ## Agent worker in ambient mode: wakes agents on events (docs/event-layer.md)
+	uv run python -m teamhub_agents.worker --listen --post-to http://localhost:8000
+
+E ?= build-failed
+event:              ## Fire one sample event: make event E=build-failed|build-passed|tests-failed|...
+	uv run python -m teamhub_shared.sample_events $(E)
+
+event-story:        ## Fire a short release day, one event every few seconds
+	uv run python -m teamhub_shared.sample_events story
 
 test:
 	uv run pytest

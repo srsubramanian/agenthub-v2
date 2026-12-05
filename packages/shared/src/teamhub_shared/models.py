@@ -6,7 +6,14 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from teamhub_shared.edits import MAX_REQUEST, EditOp, ReviewAction, Selection
 from teamhub_shared.parts import CardAction, Part, compose_parts, looks_like_pan, scrub
@@ -182,6 +189,15 @@ class ReviewDecision(BaseModel):
     reviewer: str
     edited_draft: dict[str, Any] | None = None
     comment: str | None = None
+
+
+class AgentReview(BaseModel):
+    """An agent worker asks the hub to put its paused run's review in the approver's inbox."""
+
+    team: str
+    agent: AgentName
+    request: ReviewRequest
+    title: str | None = Field(default=None, max_length=200, description="Defaults to the reason")
 
 
 class LiveEvent(BaseModel):
@@ -672,3 +688,148 @@ class RunnerMessage(BaseModel):
 
     type: Literal["hello", "request", "ack", "result", "error"]
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+# --- event layer (docs/event-layer.md; buses in teamhub_shared.events) -------------------------
+
+
+class EventType(StrEnum):
+    """What happened. Doubles as the EventBridge ``detail-type``."""
+
+    build_failed = "BuildFailed"
+    build_passed = "BuildPassed"
+    test_run_finished = "TestRunFinished"
+    deploy_finished = "DeployFinished"
+    ticket_moved = "TicketMoved"
+    alert_fired = "AlertFired"
+    alert_resolved = "AlertResolved"
+    review_decided = "ReviewDecided"  # the hub itself: an approver decided an agent's review
+
+
+class BuildData(BaseModel):
+    pipeline: str
+    run_id: str
+    branch: str
+    commit: str | None = None
+    failed_step: str | None = None
+    url: str | None = None
+    change_id: str | None = Field(
+        default=None, description="Change ticket the branch ships, when the adapter knows it"
+    )
+
+
+class TestRunData(BaseModel):
+    __test__ = False  # not a pytest class
+
+    suite: str
+    run_id: str
+    passed: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    branch: str | None = None
+    url: str | None = None
+    change_id: str | None = None
+
+
+class DeployData(BaseModel):
+    service: str
+    version: str
+    environment: str
+    status: Literal["succeeded", "failed", "rolled_back"]
+    change_id: str | None = None
+
+
+class TicketData(BaseModel):
+    key: str
+    to_status: str
+    from_status: str | None = None
+    change_id: str | None = Field(default=None, description="Set when the ticket is a change")
+
+
+class AlertData(BaseModel):
+    alert_id: str
+    severity: Literal["sev1", "sev2", "sev3", "sev4"]
+    title: str
+    service: str | None = None
+
+
+class ReviewDecidedData(BaseModel):
+    agent: AgentName
+    review_id: str
+    action: str
+    decision: Literal["approve", "edit", "reject"]
+    reviewer: str
+    comment: str | None = None
+    edited_draft: dict[str, Any] | None = None
+
+
+DATA_MODELS: dict[EventType, type[BaseModel]] = {
+    EventType.build_failed: BuildData,
+    EventType.build_passed: BuildData,
+    EventType.test_run_finished: TestRunData,
+    EventType.deploy_finished: DeployData,
+    EventType.ticket_moved: TicketData,
+    EventType.alert_fired: AlertData,
+    EventType.alert_resolved: AlertData,
+    EventType.review_decided: ReviewDecidedData,
+}
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+class HubEvent(BaseModel):
+    """Something happened in a system the team watches, in one shape for every agent."""
+
+    type: EventType
+    source: str = Field(
+        pattern=r"^[a-z][a-z0-9_-]{1,31}$",
+        description="Which system said so, by kind: ci, change, alerts, jira, tests, hub",
+    )
+    raw_id: str = Field(
+        min_length=1, max_length=200, description="The source's own ID for this occurrence"
+    )
+    team: str = Field(min_length=1, max_length=64)
+    ref: str = Field(
+        min_length=1,
+        max_length=120,
+        description="What the event is about: change ticket, release, incident or run ID",
+    )
+    occurred_at: datetime
+    received_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    data: dict[str, Any] = Field(
+        default_factory=dict, description="Typed by `type`; see DATA_MODELS"
+    )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def key(self) -> str:
+        """Idempotency key: the same occurrence from the same source is one event."""
+        return f"{self.source}:{self.raw_id}"
+
+    @model_validator(mode="after")
+    def _check(self) -> "HubEvent":
+        typed = DATA_MODELS[self.type].model_validate(self.data)
+        self.data = typed.model_dump(mode="json", exclude_none=True)
+        if any(looks_like_pan(s) for s in [self.ref, self.raw_id, *_strings(self.data)]):
+            raise ValueError("event looks like it holds cardholder data")
+        return self
+
+    def payload(self) -> Any:
+        """``data`` as its typed model (BuildData, DeployData, ...)."""
+        return DATA_MODELS[self.type].model_validate(self.data)
+
+    def change_id(self) -> str | None:
+        """The change ticket this event concerns, if the adapter linked one."""
+        return self.data.get("change_id")
+
+
+class EventAccepted(BaseModel):
+    key: str
+    duplicate: bool = Field(description="True when this key was seen before; nothing was woken")
