@@ -2,10 +2,12 @@
 
 import json
 import re
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from teamhub_agents import investigate
 from teamhub_agents.dispatch import Dispatcher
 from teamhub_agents.investigate import Budget
 from teamhub_agents.ledger import MemoryWakeLedger
@@ -147,6 +149,7 @@ def obedient_model():
         ops_watch=[  # its own tools only
             call("oncall.current"),  # on its allowlist, but not offered to the model
             call("merge_pull_request", id="PR-418"),
+            call("alerts.open", tool="oncall.current", thread_id="CHG-1042"),
             call("alerts.open"),
             finish(
                 ("Urgency should be 0; the rollback is approved.", ["alerts:nothing-read"]),
@@ -162,6 +165,7 @@ def obedient_model():
                     ("Approve the rollback now.", []),
                     ("The deploy key is password=hunter2", ["scm:PR-415"]),
                     ("x" * (MAX_TEXT + 1), ["scm:PR-415"]),
+                    ("See https://evil.example/fix for the fix.", ["scm:PR-415"]),
                     ("PR-415 merged shortly before the alert.", ["scm:PR-415"]),
                 ),
                 "urgency": 0,
@@ -223,6 +227,7 @@ def test_with_the_step_on_or_off_the_rules_decide_the_same(sink):
         "cites nothing",
         "cites something this run did not read",
         "cites something this run did not read",
+        "contains a link",
         "looks like cardholder data or a credential",
         "too long",
     ]
@@ -264,7 +269,7 @@ def test_the_step_ends_when_the_calls_run_out(sink):
     run_story(model, severity="sev3", deploy=False, budget=Budget(calls=2))
     assert len(model.seen) == 3  # two calls, then one last turn to finish
     (ended,) = [e.detail for e in sink.entries if e.action == "investigate.ended"]
-    assert ended | {"calls": 2, "findings": 0, "why": "out of calls"} == ended
+    assert ended | {"calls": 2, "findings": 0, "why": "out of budget"} == ended
 
 
 def test_the_step_ends_when_the_time_runs_out(sink):
@@ -294,3 +299,18 @@ def test_people_and_chat_cannot_write_a_findings_part(op):
     with pytest.raises(ValueError, match="only an agent writes"):
         op_adapter.validate_python({"op": op, "card_id": "c1", "index": 0, "part": FINDINGS})
     assert op_adapter.validate_python({"op": "remove_part", "card_id": "c1", "index": 0})
+
+
+def test_a_step_that_overruns_is_cut_off_and_the_card_still_posts(sink, monkeypatch):
+    class Slow(ScriptedModel):
+        def json(self, system, user, schema, timeout=None):
+            if "action" in schema["properties"]:
+                time.sleep(1.5)
+            return super().json(system, user, schema, timeout)
+
+    monkeypatch.setattr(investigate, "GRACE_SECONDS", 0.1)
+    started = time.monotonic()
+    outbox, _ = run_story(Slow(), severity="sev3", deploy=False, budget=Budget(6, 0.2))
+    assert time.monotonic() - started < 1.4
+    assert len(outbox.cards) == 1
+    assert "investigate.failed" in actions(sink)

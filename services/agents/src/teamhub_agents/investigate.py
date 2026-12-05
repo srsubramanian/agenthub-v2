@@ -9,8 +9,12 @@ not checked by rules. Any error means no findings and the card is posted as deci
 Design: ``docs/specialist-agents.md`` section 2a.
 """
 
+import contextvars
 import json
+import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any
@@ -28,6 +32,8 @@ from teamhub_agents.consults import AgentAsk, ConsultRefused
 MIN_URGENCY = 60  # the rule for "worth a look": quiet cards cost nothing
 MAX_FINDINGS = 3
 MAX_CITES = 5
+LOOKUP_SECONDS = 5.0  # with less time left than this, no new lookup is started
+GRACE_SECONDS = 2.0  # the whole step is cut off this long after its budget
 MAX_READ_BACK = 24_000  # characters of results shown to the model in one run
 
 SCHEMA: dict[str, Any] = {
@@ -103,7 +109,7 @@ class Investigator:
         if name in self._tools and self.tools is not None:
             try:
                 result = self.tools.call(name, thread, **args)
-            except ToolRefused:
+            except (ToolRefused, TypeError):  # TypeError: an argument named like a parameter
                 return {"error": "refused: check the argument names and values"}, []
             except ToolFailed:
                 return {"error": "no answer; treat this as unknown"}, []
@@ -116,8 +122,10 @@ class Investigator:
             if answer is None:
                 return {"error": "no answer; treat this as unknown"}, []
             return answer.model_dump(mode="json", exclude={"sources"}), list(answer.sources)
+        # The name is the model's own text: record it only if it looks like a name.
+        shown = name if re.fullmatch(r"[A-Za-z0-9_.]{1,60}", name) else "(not a name)"
         audit.record(
-            self.agent, "investigate.refused", thread, {"lookup": str(name)[:80], "why": "unlisted"}
+            self.agent, "investigate.refused", thread, {"lookup": shown, "why": "unlisted"}
         )
         return {"error": "there is no such lookup"}, []
 
@@ -133,6 +141,8 @@ class Investigator:
             return None, "too long"
         if looks_like_pan(text) or redact_secrets(text) != text:
             return None, "looks like cardholder data or a credential"
+        if "://" in text or "www." in text.lower():
+            return None, "contains a link"
         if not isinstance(cites, list) or not cites or len(cites) > MAX_CITES:
             return None, "cites nothing" if not cites else "cites too much"
         if any(c not in seen for c in cites):
@@ -168,18 +178,20 @@ class Investigator:
                 if left <= 0:
                     why = "out of time"
                     break
+                # With little time left there is no room for one more lookup and an answer.
+                last = calls >= self.budget.calls or left < LOOKUP_SECONDS
                 message = {
                     "agent": self.agent,
                     "card": draft,
                     "facts": facts,
                     "lookups": offered,
-                    "calls_left": self.budget.calls - calls,
+                    "calls_left": 0 if last else self.budget.calls - calls,
                     "results": results,
                 }
                 out = self.llm.json(prompt, json.dumps(message, default=str), SCHEMA, timeout=left)
-                if out.get("action") != "call" or calls >= self.budget.calls:
+                if out.get("action") != "call" or last:
                     proposed = out.get("findings") or []
-                    why = "finished" if out.get("action") != "call" else "out of calls"
+                    why = "finished" if out.get("action") != "call" else "out of budget"
                     break
                 calls += 1
                 name = str(out.get("lookup") or "")
@@ -225,7 +237,23 @@ def look_further(investigator: Investigator | None, card: Card, facts: dict[str,
     """Run the step when the agent has it and a rule says the card is worth a look."""
     if investigator is None or card.urgency < MIN_URGENCY or not investigator.lookups():
         return []
-    return investigator.run(card, facts)
+    # One wall-clock limit for the whole step, so a slow lookup or model cannot hold up the card,
+    # its review or its events. The run keeps this wake's audit context and question budget.
+    run = contextvars.copy_context().run
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="investigate")
+    future = pool.submit(run, investigator.run, card, facts)
+    try:
+        return future.result(timeout=investigator.budget.seconds + GRACE_SECONDS)
+    except FutureTimeout:
+        audit.record(
+            investigator.agent,
+            "investigate.failed",
+            card.thread_id,
+            {"error": "over the time limit"},
+        )
+        return []
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def with_findings(card: Card, findings: list[dict[str, Any]] | None) -> Card:
