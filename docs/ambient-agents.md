@@ -53,9 +53,10 @@ What is missing:
 
 ## The roadmap, in order of payoff
 
-Step 1 comes first and is being built now as an event layer on demo data, since no pilot team or
-systems of record are chosen yet (subra, 2026-12-05). Step 2 follows as soon as the pilot team is
-picked. Every later agent needs both: events to wake it and real data to read.
+Step 1 comes first. It is built on demo data in PR 11, with its detailed design in
+[event-layer.md](event-layer.md), since no pilot team or systems of record are chosen yet (subra,
+2026-12-05). Step 2 follows as soon as the pilot team is picked. Every later agent needs both:
+events to wake it and real data to read.
 
 ### 1. Make them truly ambient: event-driven triggers
 
@@ -63,23 +64,27 @@ picked. Every later agent needs both: events to wake it and real data to read.
 build, a deploy, a new alert or a ticket moving puts a fresh card on the canvas within a minute or
 two.
 
-**Design:**
+**Design** (summary; [event-layer.md](event-layer.md) is the source of truth):
 
-- **Event sources** publish to one EventBridge bus (`teamhub`): CI/CD (pipeline finished, deploy
-  started or finished), the change system (ticket created, moved, approved), alerting (alert fired,
-  resolved), Jira (issue moved, for the Release agent's linked work). Where a system can't publish,
-  a small poller in the worker turns changes into the same events.
-- **One normalised event shape** in `teamhub_shared` (`HubEvent`: source, type, team, ref, occurred
-  at, raw ID). Agents never see vendor payloads, only `HubEvent`, so swapping a system of record
-  touches one adapter.
-- **Routing:** `triggers.py` stays the single list of what wakes which agent. Infra generates
-  EventBridge rules from it, so code and infra can't drift. Each rule starts the worker with
-  `--agent`, `--team` and `--ref` (the thread ID).
-- **Same thread, same story:** events for one change ticket or incident resume the same LangGraph
-  thread, so the card updates in place instead of piling up. A thread paused on a review is not
-  restarted; the new event is appended and the agent re-checks when the review resolves.
-- **Debounce and dedupe:** a burst of events for one thread within a short window (say 60 seconds)
-  becomes one run. Event IDs are recorded so a replayed event is ignored.
+- **Event sources** publish to EventBridge: CI/CD (builds, test runs, deploys), the change system
+  (ticket moved), alerting (alert fired, resolved), plus `ReviewDecided` from the hub itself. Where a
+  system can't publish, a small poller turns changes into the same events.
+- **One normalised event shape** in `teamhub_shared`: `HubEvent` with `type`, `source`, `raw_id`,
+  `team`, `ref`, `occurred_at` and `data`. Types are PascalCase: `BuildFailed`, `BuildPassed`,
+  `TestRunFinished`, `DeployFinished`, `TicketMoved`, `AlertFired`, `AlertResolved`,
+  `ReviewDecided`. Agents never see vendor payloads, so swapping a system of record touches one
+  adapter.
+- **Routing:** `triggers.py` stays the single list of what wakes which agent. In production,
+  EventBridge sends events to one SQS queue, and a long-lived `worker --listen` service reads it and
+  starts the right agent for each event's thread. `worker --event FILE` remains for one-off ECS
+  RunTask or local runs.
+- **Same thread, same story:** events for one change ticket or incident go to the same LangGraph
+  thread, so the card updates in place instead of piling up. If the thread is paused on a review, a
+  newer event starts a new run that **supersedes** it: the stale proposal (for example a hold) is
+  withdrawn and a fresh one is drafted if still needed, rather than waiting for a decision on
+  out-of-date facts.
+- **Dedupe:** event IDs (`raw_id`) are recorded so a replayed event is ignored. **Debounce** (a burst
+  of events for one thread becoming one run) is planned, not built yet.
 - **Live canvas:** cards posted by a triggered run reach the canvas over the existing WebSocket.
 - **Missed events:** the hourly Release schedule and the 08:00 and 17:00 briefings stay as a safety
   net and catch anything an event missed.
