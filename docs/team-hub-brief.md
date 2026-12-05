@@ -158,6 +158,8 @@ Phases are sequential, not to scale; dates are set once the pilot teams are chos
 - [x] Who approves which review types.
 
   Decided on 5 December 2026: release holds go to the release manager, rollbacks to the on-call lead of the affected team, and status-page updates to the incident lead.
+
+  Decided on 5 December 2026, for now: the people who hold each role come from a config file. Moving that to a system such as ServiceNow groups is left for later.
 - [x] Who owns the brain.
 
   Decided on 5 December 2026: each area's lead owns and verifies that area's facts, and stale facts are re-checked every 30 days.

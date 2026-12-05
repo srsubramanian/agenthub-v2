@@ -8,9 +8,10 @@ Rules decide: this is plain code, never a model choice, and agents never pick th
 Who holds each role comes, in order, from the live on-call schedule (for the two on-call roles),
 then from config (``TEAMHUB_RELEASE_MANAGER``, ``TEAMHUB_ON_CALL_LEADS``,
 ``TEAMHUB_INCIDENT_LEADS``), then ``TEAMHUB_DEFAULT_APPROVER``. A fallback is marked in
-``Approver.source`` so the audit log shows that nobody held the role. Where role holders come from
-in production (the portal's directory, PagerDuty, ServiceNow) is still open; that is why the
-lookup takes the schedule and settings as inputs instead of calling a system itself.
+``Approver.source`` so the audit log shows that nobody held the role. For now role holders come
+from config (decided 2026-12-05); moving them to a system such as ServiceNow groups is a later
+decision, which is why the lookup takes the schedule and settings as inputs instead of calling a
+system itself.
 
 Actions with no decided route (``page_on_call``) keep the old rule: the card owner, else the
 default approver.

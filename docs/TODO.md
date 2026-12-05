@@ -64,8 +64,8 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 - [ ] Real sign-in (SSO): depends on portal shell or standalone.
 - [ ] The executor for approved actions: approvers per review type are decided and routed
   (`teamhub_shared.approvers`); the executor itself is still to build.
-- [ ] Where approver role holders come from in production (directory, PagerDuty, ServiceNow), and
-  who approves `page_on_call`.
+- [ ] Who approves `page_on_call`. Approver role holders come from a config file for now
+  (decided 2026-12-05); moving them to a system such as ServiceNow groups is a later decision.
 
 ## Done
 

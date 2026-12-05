@@ -33,9 +33,8 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 - Where test results live, the on-call and paging tool, and how each system of record delivers
   events
 - The pilot teams
-- Where approver role holders come from in production (today: the on-call schedule, then
-  `TEAMHUB_RELEASE_MANAGER`, `TEAMHUB_ON_CALL_LEADS`, `TEAMHUB_INCIDENT_LEADS`, then
-  `TEAMHUB_DEFAULT_APPROVER`), and who approves a page (today: the card owner)
+- When approver role holders move from the config file to a system such as ServiceNow groups
+- Who approves a page (today: the card owner)
 - Whether a shared chat edit needs the card owner's approval (today: applies at once, with undo)
 - Change-risk scoring, Snowflake skills
 - How the hub runner is packaged and which MDM ships it
@@ -43,9 +42,11 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 
 Decided on 2026-12-05 and recorded in the brief: self-hosted LangGraph on ECS as the agent runtime;
 the hub inside the existing portal shell; approvers per review type (release manager, on-call lead
-of the affected team, incident lead); the hub runner in packaged Python; Jira for tickets, Jenkins
-for builds and deployments, ServiceNow for change tickets, and CloudWatch or Splunk for alerts; area
-leads own the brain's facts, re-checked every 30 days. The code routes reviews by type in
+of the affected team, incident lead), with the role holders in a config file for now
+(`TEAMHUB_RELEASE_MANAGER`, `TEAMHUB_ON_CALL_LEADS`, `TEAMHUB_INCIDENT_LEADS`, else
+`TEAMHUB_DEFAULT_APPROVER`); the hub runner in packaged Python; Jira for tickets, Jenkins for builds
+and deployments, ServiceNow for change tickets, and CloudWatch or Splunk for alerts; area leads own
+the brain's facts, re-checked every 30 days. The code routes reviews by type in
 `teamhub_shared.approvers`.
 
 ## Known gaps between the design and the code

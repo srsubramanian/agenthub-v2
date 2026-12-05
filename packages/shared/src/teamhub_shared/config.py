@@ -30,7 +30,8 @@ class Settings(BaseSettings):
     # Who approves which review (teamhub_shared.approvers, decided 2026-12-05): release holds go to
     # the release manager, rollbacks to the affected team's on-call lead, status-page updates to
     # the incident lead. The two on-call roles come from the on-call schedule first; these settings
-    # name role holders the schedule doesn't. Where role holders come from in production is open.
+    # name role holders the schedule doesn't. Config is the source of role holders for now
+    # (decided 2026-12-05); moving them to a system such as ServiceNow groups is a later decision.
     release_manager: str | None = None
     on_call_leads: dict[str, str] = {}  # team -> handle, e.g. {"payments-core": "priya.n"}
     incident_leads: dict[str, str] = {}  # team -> handle

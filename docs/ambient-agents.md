@@ -219,8 +219,9 @@ These are not decided. Each will be asked one at a time before the step that nee
    polling, per system.
 4. ~~Approvers per review type.~~ **Decided (subra, 2026-12-05):** release holds go to the release
    manager, rollbacks to the affected team's on-call lead, status-page updates to the incident lead
-   (`teamhub_shared.approvers`). Still open: paging, brain facts, recipe changes, local runs, and
-   where role holders come from in production.
+   (`teamhub_shared.approvers`). Role holders come from a config file for now (decided
+   2026-12-05). Still open: paging, brain facts, recipe changes, local runs, and moving role
+   holders to a system such as ServiceNow groups.
 5. **Agent runtime:** self-hosted LangGraph on ECS vs LangSmith Agent Server. Triggers and threads
    above work with either.
 6. **Shadow mode length** and who signs off that cards can go to the main canvas.
