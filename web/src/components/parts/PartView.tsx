@@ -81,12 +81,13 @@ export function PartView({ part, now }: { part: Part; now: number }) {
           <ul className="th-status-list">
             {part.items.map((it) => (
               <li key={it.label} className={`th-status th-status--${it.status}`}>
-                <span className="th-status__mark" aria-hidden="true">
-                  {STATUS_MARK[it.status]}
-                </span>
                 <span className="th-status__label">{it.label}</span>
                 <span className="th-visually-hidden">: {it.status}</span>
-                {it.detail && <span className="th-status__detail">{it.detail}</span>}
+                <span className="th-status__detail">{it.detail ?? ""}</span>
+                <span className="th-status__state" aria-hidden="true">
+                  <span className="th-status__mark">{STATUS_MARK[it.status]}</span>
+                  {it.status}
+                </span>
               </li>
             ))}
           </ul>

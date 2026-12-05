@@ -64,13 +64,22 @@ export function AreaRail({
     <nav className="th-rail" aria-label="Other areas">
       {breaks.length > 0 && (
         <section className="th-rail__breaks" aria-label="Needs you">
+          <h2 className="th-rail__heading">
+            Breaking in <span className="th-rail__count">{breaks.length} items</span>
+          </h2>
           {breaks.map(({ card, reason }) => (
             <button
               key={card.id}
               type="button"
-              className="th-rail__break"
+              className={`th-rail__break th-rail__break--${reason}`}
               onClick={() => onCard(card)}
             >
+              <span className="th-card__bar" aria-hidden="true">
+                <span
+                  className={`th-card__fill th-card__fill--${toneOf(card.urgency)}`}
+                  style={{ width: `${card.urgency}%` }}
+                />
+              </span>
               <span className="th-rail__kind">
                 {reason === "team" ? `Team-wide · urgency ${card.urgency}` : "Touches your work"}
               </span>
@@ -80,8 +89,10 @@ export function AreaRail({
           ))}
         </section>
       )}
-      <h2 className="th-rail__heading">Rest of the team</h2>
-      <ul>
+      <h2 className="th-rail__heading">
+        Rest of the team <span className="th-rail__count">{groups.length} areas</span>
+      </h2>
+      <ul className="th-rail__areas">
         {groups.map((g) => {
           const top = g.cards[0];
           return (
@@ -218,6 +229,12 @@ export function AreaView({
                         aria-current={c.id === selectedId ? "true" : undefined}
                         onClick={() => onOpen(c)}
                       >
+                        <span className="th-card__bar" aria-hidden="true">
+                          <span
+                            className={`th-card__fill th-card__fill--${toneOf(c.urgency)}`}
+                            style={{ width: `${c.urgency}%` }}
+                          />
+                        </span>
                         <span className="th-row__id">{c.thread_id}</span>
                         <span className="th-row__main">
                           <span className="th-row__title">{c.title}</span>

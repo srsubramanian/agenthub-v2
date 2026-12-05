@@ -79,3 +79,10 @@ test("empty canvas is calm", () => {
   render(<TeamCanvas snapshot={snapshot([])} user="sam.k" />);
   expect(screen.getByText("All quiet.")).toBeInTheDocument();
 });
+
+test("the hero's area sits in the middle of three columns", () => {
+  render(<TeamCanvas snapshot={snapshot(CARDS)} user="sam.k" />);
+  const cols = document.querySelectorAll(".th-grid > .th-col");
+  expect(cols).toHaveLength(3);
+  expect(cols[1].querySelector(".th-card--hero")).not.toBeNull();
+});
