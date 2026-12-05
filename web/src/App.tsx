@@ -1,3 +1,4 @@
+import { ApiBaseContext } from "./api/base";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   addNote,
@@ -115,38 +116,40 @@ export function App({ team, user, apiBase }: AppProps) {
   const shown = snapshot ? withPreview(snapshot, pending) : null;
 
   return (
-    <main className="th-app">
-      {error && <p role="alert">Could not load the canvas: {error}</p>}
-      {shown ? (
-        <EditingContext.Provider value={editing}>
-          <TeamCanvas
-            snapshot={shown}
-            user={user}
-            onPin={onPin}
-            onAddNote={onAddNote}
-            footer={
-              <ChatBar
-                busy={busy}
-                pending={pending}
-                lastShared={lastShared}
-                myEdits={snapshot?.my_edits ?? []}
-                error={editError}
-                onAsk={(request) => ask(request, null)}
-                onKeep={(e) => command(e, "keep")}
-                onShare={(e) => command(e, "share")}
-                onDiscard={(e) => command(e, "discard")}
-                onUndo={(e) => command(e, "undo")}
-                onDismiss={() => {
-                  setPending(null);
-                  setLastShared(null);
-                }}
-              />
-            }
-          />
-        </EditingContext.Provider>
-      ) : (
-        !error && <p className="th-canvas__loading">Loading the canvas…</p>
-      )}
-    </main>
+    <ApiBaseContext.Provider value={apiBase}>
+      <main className="th-app">
+        {error && <p role="alert">Could not load the canvas: {error}</p>}
+        {shown ? (
+          <EditingContext.Provider value={editing}>
+            <TeamCanvas
+              snapshot={shown}
+              user={user}
+              onPin={onPin}
+              onAddNote={onAddNote}
+              footer={
+                <ChatBar
+                  busy={busy}
+                  pending={pending}
+                  lastShared={lastShared}
+                  myEdits={snapshot?.my_edits ?? []}
+                  error={editError}
+                  onAsk={(request) => ask(request, null)}
+                  onKeep={(e) => command(e, "keep")}
+                  onShare={(e) => command(e, "share")}
+                  onDiscard={(e) => command(e, "discard")}
+                  onUndo={(e) => command(e, "undo")}
+                  onDismiss={() => {
+                    setPending(null);
+                    setLastShared(null);
+                  }}
+                />
+              }
+            />
+          </EditingContext.Provider>
+        ) : (
+          !error && <p className="th-canvas__loading">Loading the canvas…</p>
+        )}
+      </main>
+    </ApiBaseContext.Provider>
   );
 }

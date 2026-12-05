@@ -1,6 +1,9 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from teamhub_shared.models import ValidationSchedule
 
 
 class Settings(BaseSettings):
@@ -18,6 +21,21 @@ class Settings(BaseSettings):
     # Who approves a real-world action asked for on the canvas when the card has no owner. Who
     # approves which review type is an open decision; keep it in config until it is settled.
     default_approver: str = "release-manager"
+    # Prod validation (docs/prod-validation.md). When the suite is expected to run, as JSON, e.g.
+    # [{"team": "payments-core", "suite": "prod-validation", "times": ["07:00"],
+    #   "timezone": "America/New_York"}]. Empty means no missed-run alerts.
+    validation_schedules: list[ValidationSchedule] = []
+    # Shared token the suite's reporter sends as "Authorization: Bearer ...". Unset = no check
+    # (local only). Stand-in until the hub runner signs in with SSO.
+    validation_ingest_token: SecretStr | None = None
+    # S3 bucket for screenshots, traces and reports. The API signs short-lived URLs with its ECS
+    # task role (default credential chain, no static keys); the machine never holds AWS credentials.
+    # Unset = fake URLs, local only. Encryption and expiry are bucket settings (infra/README.md).
+    validation_artifacts_bucket: str | None = None
+    validation_artifacts_prefix: str = "prod-validation/"
+    validation_artifacts_kms_key_id: str | None = None  # unset = the bucket's default key
+    validation_upload_ttl_seconds: int = 900
+    validation_download_ttl_seconds: int = 300
 
 
 @lru_cache

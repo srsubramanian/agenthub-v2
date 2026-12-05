@@ -24,6 +24,10 @@ systems of record; those belong to the agent workers.
   op (`teamhub_shared.edits`); real-world actions become review inbox items, never direct.
 - `routes/cards.py` also: pin/unpin, notes (straight to team), `/versions` (card history).
 - `routes/inbox.py`: `/v1/inbox/{person}`.
+- `routes/validation.py`: prod validation (`docs/prod-validation.md`): `/v1/validation/uploads`
+  (presigned S3 PUTs), `/results` (the Playwright reporter posts a run; becomes a card), `/runs`,
+  `/check-missed` (schedule-driven "didn't run" cards), `/artifacts?key=` (redirect to a fresh
+  presigned GET). `artifacts.py`: S3 signing with the ECS task role, fake store for local runs.
 - `ws.py`: `/v1/live` WebSocket; sends `LiveEvent` envelopes.
 - `mcp_server.py`: read-only MCP tools (`list_cards`, `get_card`, `get_canvas`,
   `card_parts_catalog`) mounted at `/mcp`.

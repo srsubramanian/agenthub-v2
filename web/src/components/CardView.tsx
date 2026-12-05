@@ -1,4 +1,5 @@
-import type { Card, CardAction } from "../api/types";
+import { sourceHref, useApiBase } from "../api/base";
+import type { Card, CardAction, Source } from "../api/types";
 import { relative } from "../canvas/time";
 import { sameSelection, useEditing } from "../editing/context";
 import { AskBox } from "./AskBox";
@@ -168,7 +169,9 @@ function CardMeta({ card, now }: { card: Card; now: number }) {
       {card.sources && card.sources.length > 0 && (
         <>
           <dt>Sources</dt>
-          <dd>{card.sources.map((s) => `${s.system}:${s.ref}`).join(", ")}</dd>
+          <dd>
+            <SourceList sources={card.sources} />
+          </dd>
         </>
       )}
       {card.part_issues && card.part_issues.length > 0 && (
@@ -178,6 +181,31 @@ function CardMeta({ card, now }: { card: Card; now: number }) {
         </>
       )}
     </dl>
+  );
+}
+
+/** Sources as text, or as links when they point somewhere the browser can open (reports,
+ * screenshots and traces go through the hub, which hands out a fresh short-lived link). */
+function SourceList({ sources }: { sources: Source[] }) {
+  const apiBase = useApiBase();
+  return (
+    <>
+      {sources.map((s, i) => {
+        const href = sourceHref(s.ref, apiBase);
+        return (
+          <span key={`${s.system}-${i}`}>
+            {i > 0 && ", "}
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {s.system}
+              </a>
+            ) : (
+              `${s.system}:${s.ref}`
+            )}
+          </span>
+        );
+      })}
+    </>
   );
 }
 
