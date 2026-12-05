@@ -187,6 +187,9 @@ a deploy or a debug script for a failing test, with the person confirming.
   `prod-validation`, Ops watch may request a named diagnostic). No free-form commands.
 - Every request, approval, run and result is audited with the skill version.
 
+How the agents fit together (one contract per agent, tool allowlists and MCP, questions between
+agents, the incident orchestrator) is designed in [specialist-agents.md](specialist-agents.md).
+
 ## Recommended order
 
 | Phase | Steps | Why this order |
