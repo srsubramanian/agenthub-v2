@@ -1,0 +1,50 @@
+# To do
+
+Open items from the 2026-12-05 progress review, parked to work on later. Numbers match the review.
+Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](README.md) too.
+
+## Small
+
+**Who can call what**
+- [ ] 2. Internal routes check no caller: `POST /v1/cards`, `PUT /v1/teams/{team}/on-call`,
+  `PUT /v1/teams/{team}/workstreams`, `PUT|DELETE /v1/reviews/{thread_id}/request`. Add one
+  internal-caller token check, built like the ingest tokens (required outside local).
+- [ ] 3. `X-Teamhub-User` can be set by anyone. Until real sign-in, accept it only when
+  `TEAMHUB_ENV=local`. `GET /v1/inbox/{person}` should return only the caller's own inbox.
+- [ ] 5. Anyone can undo a shared edit. Limit undo to the author, the workstream owner and the lead.
+
+**Card and history rules**
+- [ ] 6. Require at least one source on every card an agent posts. Decide what a card with no owner
+  falls back to.
+- [ ] 7. Remove the legacy free-form `Card.body`; move the Briefing agent's data into catalog parts.
+- [ ] 8. Refuse a `ReviewRequest.approver` that is an agent name.
+- [ ] 9. Make append-only a database rule: a trigger that refuses `UPDATE` and `DELETE` on
+  `card_versions`, `canvas_events`, `card_notes`, `validation_runs` and `audit_log`; write a history
+  row for each inbox status change.
+- [ ] 13. Audit redaction: match key fragments (not only exact names), walk lists, scrub values.
+
+**Tidy-ups**
+- [ ] 17. Dockerfile: install the extras (no `boto3`, Bedrock client or Postgres checkpointer
+  today), copy `runner-skills/`, pin the `uv` image, run as a non-root user.
+- [ ] 18. `.env.example` lists `AWS_REGION`; the settings read `TEAMHUB_AWS_REGION`.
+- [ ] 19. Add `tile-feedback-loop.md` to `docs/` (referenced by `ambient-agents.md`).
+- [ ] The worker's `CHECKPOINT_TYPES` misses `Area`, `Status`, `Tone` and `CardAction`, so a
+  restored paused run logs "Blocked deserialization" for them.
+
+## Medium
+
+- [ ] 10. Save the resolved values of data refs with each card version, so old versions show the
+  numbers of their time. Needed before time travel.
+- [ ] 12. Run the agent evals: a pytest harness that executes `services/agents/evals/*.yaml`.
+- [ ] 14. Share live updates and runner connections across API instances (Postgres `LISTEN/NOTIFY`).
+
+## Waiting on a decision
+
+- [ ] Real sign-in (SSO): depends on portal shell or standalone.
+- [ ] The executor for approved actions: depends on approvers per review type.
+
+## Done
+
+- [x] 1. Forged review decisions refused (PR 13).
+- [x] 4. CI on every pull request (PR 13).
+- [x] 15, 16, 20. `make install` extras, lint failure, stale doc lines (PR 13).

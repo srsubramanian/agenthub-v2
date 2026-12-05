@@ -39,6 +39,8 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 
 ## Known gaps between the design and the code
 
+The work to close these is listed in [TODO.md](TODO.md).
+
 Found in the 2026-12-05 review. They are listed so nobody builds on an assumption that is not
 true yet. Remove a line when its fix merges.
 
