@@ -10,6 +10,8 @@ paths:
   with the tool names their spec lists. Connectors expose read methods only. A method that changes external state
   (send, post, page, hold release, rollback, transition ticket) must not exist on a connector used by
   an agent node directly.
+- **Agents talk to each other only through typed questions** (`teamhub_shared.consults`): no
+  free text, no prompts, depth one. A missing answer is unknown, never "nothing found".
 - **State changes go through a Review.** The agent drafts the action, calls LangGraph `interrupt()`
   with a `ReviewRequest` (named approver, action, draft, response schema), and only acts after the
   resumed `Command` carries an approval. Rejections and edits are recorded.

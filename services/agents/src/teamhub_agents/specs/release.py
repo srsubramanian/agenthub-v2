@@ -13,7 +13,7 @@ def _has_change(e: HubEvent) -> bool:
 SPEC = AgentSpec(
     name=AgentName.release,
     kind="specialist",
-    version="1.0.0",
+    version="1.1.0",
     status="live",
     thread_kind="change",
     build=release.build_graph,
@@ -36,7 +36,8 @@ SPEC = AgentSpec(
         ),
     ),
     schedules=("rate(1 hour)",),  # release days only; filtered in worker
-    tools=("change.upcoming", "ci.recent_runs"),
+    tools=("change.upcoming", "ci.recent_runs", "hub.recent_events"),
+    answers={"recent_changes": release.answer_recent_changes},
     card_kinds=(CardKind.release_slipping, CardKind.go_no_go, CardKind.live_window),
     areas=(Area.changes,),
     reviews=(ReviewRule("hold_release", "the change's approver, else the default approver"),),

@@ -26,8 +26,9 @@ from teamhub_shared.models import (
     ReviewDecision,
     ReviewRequest,
 )
+from teamhub_shared.tools import EventHistory, MemoryEventHistory
 
-from teamhub_agents.context import context_for
+from teamhub_agents.context import Runtime
 from teamhub_agents.ledger import WakeLedger
 from teamhub_agents.outbox import Outbox
 from teamhub_agents.registry import REGISTRY
@@ -60,8 +61,10 @@ class Dispatcher:
         registry: dict[AgentName, Callable] | None = None,
         llm: ClaudeJSON | None = None,
         specs: dict[AgentName, AgentSpec] | None = None,
+        history: EventHistory | None = None,
     ) -> None:
         self.specs = BY_NAME if specs is None else specs
+        self.runtime = Runtime(self.specs, systems_for, llm, history)
         self.llm = llm
         self.systems_for = systems_for
         self.checkpointer = checkpointer
@@ -74,11 +77,14 @@ class Dispatcher:
         key = (agent, team)
         if key not in self._graphs:
             builder = self.registry[agent]
-            ctx = context_for(self.specs[agent], self.systems_for(team), team, self.llm)
-            self._graphs[key] = builder(ctx).compile(checkpointer=self.checkpointer)
+            self._graphs[key] = builder(self.runtime.context(self.specs[agent], team)).compile(
+                checkpointer=self.checkpointer
+            )
         return self._graphs[key]
 
     def handle(self, event: HubEvent) -> list[WakeResult]:
+        if isinstance(self.runtime.history, MemoryEventHistory):
+            self.runtime.history.add(event)  # so agents can read what the hub has seen
         wakes = route(event)
         if not wakes:
             audit.record(ROUTER, "event.unrouted", event.ref, _detail(event))
@@ -100,7 +106,8 @@ class Dispatcher:
         try:
             # Everything this wake writes to the audit log carries the agent's spec version and
             # the event that started the chain.
-            with audit.bind(agent_version=spec.version if spec else None, cause=event.key):
+            version = spec.version if spec else None
+            with audit.bind(agent_version=version, cause=event.key), self.runtime.bus.run():
                 audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
                 if event.type == EventType.review_decided:
                     result = self._resume(event, wake)

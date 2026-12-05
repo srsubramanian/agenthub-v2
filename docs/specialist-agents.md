@@ -1,7 +1,8 @@
 # Specialist agents: a router, narrow specialists and one orchestrator
 
-Status: steps 1 and 2 of the build order are built (the agent contract; the tool gateway over
-connector tools). MCP servers behind the gateway and the rest are design
+Status: steps 1 to 4 of the build order are built (the agent contract; the tool gateway over
+connector tools; typed questions; Ops watch). MCP servers behind the gateway, the incident
+orchestrator and the rest are design
 (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
@@ -363,8 +364,13 @@ Small PRs, each with tests and green CI, all on demo data:
    last known facts with a notice comes with Ops watch.
    **Still to build:** the MCP tool source with a small fake read-only MCP server on demo data,
    the schema pin and call timeouts.
-3. **Questions:** catalog, in-process bus, `recent_changes` and `release_status` on Release.
-4. **Ops watch** on demo alerts: alert card, asks `recent_changes`, eval, `make event E=alert`.
+3. **Questions (built):** catalog (`teamhub_shared.consults`), in-process bus
+   (`teamhub_agents.consults`), `recent_changes` answered by Release from the hub's event history
+   (`hub.recent_events`) and change tickets. `release_status` and the others come with the
+   agents that ask them. The 10 second limit is checked after the call returns; a direct call
+   cannot be cut short.
+4. **Ops watch (built)** on demo alerts: alert card in Production health, on-call owner, asks
+   `recent_changes`, closes on `AlertResolved`, eval, `make event E=alert`. No review drafts yet.
 5. **Incident orchestrator:** emitted events, correlation rule, incident card, card folding, story
    eval, `make event-story` for an alert after a deploy.
 6. **Investigate step:** the `findings` part, the step on Ops watch and the orchestrator, the

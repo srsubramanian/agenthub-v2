@@ -47,7 +47,7 @@ system of record ──adapter──▶ POST /v1/events ──▶ bus ──▶ 
 | --- | --- | --- | --- |
 | `release.change-signals` | builds, test runs, deploys, ticket moves that carry `change_id` | Release | the change ticket |
 | `quality.unlinked-runs` | failed builds and test runs with no `change_id` | Quality (not enabled) | the run ID |
-| `ops_watch.alerts` | `AlertFired`, `AlertResolved` | Ops watch (not enabled) | the alert ID |
+| `ops_watch.alerts` | `AlertFired`, `AlertResolved` | Ops watch | the alert ID |
 | `review.decided` | `ReviewDecided` | the agent that asked | the review's thread |
 
 Routes to agents that are not enabled are audited as `wake.skipped`, so the record shows what would
@@ -99,6 +99,9 @@ Each change ticket is one LangGraph thread, so the agent remembers what earlier 
 | `read`, `conclude`, `propose` | the agent | as before |
 | `tool.call` | the agent | every read through the tool gateway: tool, arguments, result digest, source ids |
 | `tool.refused`, `tool.failed`, `tool.redacted` | `tool-gateway` | not on the allowlist or bad arguments; the system did not answer; sensitive text removed |
+| `consult.asked` | the asking agent | a typed question to another agent: question, arguments, who answers |
+| `consult.answered` | the answering agent | with the answer's source ids |
+| `consult.refused`, `consult.failed`, `consult.timeout` | `consult-bus` | not on the asker's list, bad arguments or over budget; the answerer failed; too slow |
 | `spec.loaded` | `worker` | at start: each agent's version, status and permissions digest |
 | `spec.refused` | `event-router` | a run's card or review was outside the agent's spec; nothing was posted |
 | `review.requested`, `review.withdrawn`, `review.<decision>` | agent or reviewer | review lifecycle |
@@ -139,7 +142,9 @@ uv run python -m teamhub_shared.sample_events build-failed --raw-id demo-1   # r
 ```
 
 Other samples: `tests-failed`, `tests-passed`, `deployed`, `ticket-approved`, `ticket-on-hold`,
-`alert` (routed to Ops watch, which is not enabled yet, so it is audited and skipped). Approve or
+`alert` and `alert-resolved` (Ops watch posts and closes an incident card in Production health;
+fire `deployed` first and the card names CHG-1042 as a possible related change; use
+`--alert ALR-2041` to give the alert a fixed ID). Approve or
 reject the hold in the Inbox to see the decision go back to the agent (`review.approve` in the
 worker log).
 

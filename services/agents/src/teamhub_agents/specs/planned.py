@@ -22,21 +22,3 @@ QUALITY = AgentSpec(
         ),
     ),
 )
-
-OPS_WATCH = AgentSpec(
-    name=AgentName.ops_watch,
-    kind="specialist",
-    version="0.0.0",
-    status="off",
-    thread_kind="alert",
-    routes=(
-        # One thread per alert until an incident exists.
-        Route(
-            "ops_watch.alerts",
-            AgentName.ops_watch,
-            frozenset({EventType.alert_fired, EventType.alert_resolved}),
-            lambda e: True,
-            lambda e: e.data["alert_id"],
-        ),
-    ),
-)

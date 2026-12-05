@@ -27,6 +27,8 @@ Code both processes use: data models, connectors, the audit helper and config. N
   results; `AgentTools.call` allows only an agent's listed tools, drops unknown fields, redacts
   cardholder data and credentials, returns `Source` citations and audits every call
   (`tool.call`, `tool.refused`, `tool.failed`, `tool.redacted`). Never add a tool that writes.
+- `consults.py`: the fixed catalog of typed questions agents may ask each other (request model,
+  answer model, the one agent that answers). No free text between agents.
 - `audit.py`: `record(actor, action, thread_id, detail)`. Every agent read, conclusion and proposal
   goes through it. Append-only.
 - `config.py`: `Settings` from env vars prefixed `TEAMHUB_`.

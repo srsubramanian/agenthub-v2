@@ -10,10 +10,11 @@ import hashlib
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from teamhub_shared.consults import QUESTIONS, Question
 from teamhub_shared.models import (
     AgentName,
     Area,
@@ -65,8 +66,9 @@ class AgentSpec:
     routes: tuple[Route, ...] = ()
     schedules: tuple[str, ...] = ()  # EventBridge cron or rate expressions (UTC)
     tools: tuple[str, ...] = ()  # hub tool names it may call (teamhub_shared.tools.CATALOG)
-    asks: tuple[str, ...] = ()  # question types it may ask other agents (not built yet)
-    answers: tuple[str, ...] = ()  # question types it answers (not built yet)
+    asks: tuple[str, ...] = ()  # questions it may ask (teamhub_shared.consults.QUESTIONS)
+    # question name -> answer(tools, request, thread_id): read-only, deterministic, asks nobody
+    answers: Mapping[str, Callable[..., Any]] = field(default_factory=dict)
     emits: tuple[EventType, ...] = ()  # hub events its rules may emit (not built yet)
     card_kinds: tuple[CardKind, ...] = ()
     areas: tuple[Area | None, ...] = ()  # None: a card with no area (the briefing)
@@ -124,11 +126,14 @@ def _scenarios(path: Path) -> int:
 
 
 def check_specs(
-    specs: Iterable[AgentSpec], catalog: Mapping[str, ToolSpec] | None = None
+    specs: Iterable[AgentSpec],
+    catalog: Mapping[str, ToolSpec] | None = None,
+    questions: Mapping[str, Question] | None = None,
 ) -> list[str]:
     """Every way the specs break the contract. Empty means good; CI and the worker both check."""
     specs = list(specs)
     catalog = CATALOG if catalog is None else catalog
+    questions = QUESTIONS if questions is None else questions
     agents = {a.value for a in AgentName}
     problems: list[str] = []
 
@@ -162,8 +167,15 @@ def check_specs(
             bad(s, "investigate_tools set while investigate is off")
         if not set(s.investigate_tools) <= set(s.tools):
             bad(s, "investigate_tools must be a subset of tools")
+        for q in s.answers:
+            if q not in questions:
+                bad(s, f"answers {q!r}, which is not in the question catalog")
+            elif questions[q].answered_by != s.name:
+                bad(s, f"answers {q!r}, which belongs to {questions[q].answered_by.value}")
         for q in s.asks:
-            if q not in answered:
+            if q not in questions:
+                bad(s, f"asks {q!r}, which is not in the question catalog")
+            elif q not in answered:
                 bad(s, f"asks {q!r}, which no agent answers")
             if q in s.answers:
                 bad(s, f"asks its own question {q!r}")

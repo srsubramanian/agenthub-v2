@@ -10,12 +10,18 @@ with interrupt() until a named approver decides. A newer event that clears the p
 run, which supersedes the paused one; the worker then withdraws the open review.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from teamhub_shared import audit
+from teamhub_shared.consults import (
+    ChangeSummary,
+    DeploySummary,
+    RecentChanges,
+    RecentChangesRequest,
+)
 from teamhub_shared.models import (
     AgentName,
     Area,
@@ -27,6 +33,7 @@ from teamhub_shared.models import (
     ReviewRequest,
     Source,
 )
+from teamhub_shared.tools import AgentTools
 
 from teamhub_agents.context import AgentContext
 from teamhub_agents.wording import reword
@@ -298,3 +305,50 @@ def build_graph(ctx: AgentContext):
     g.add_conditional_edges("write", route, ["review", END])
     g.add_edge("review", END)
     return g
+
+
+def answer_recent_changes(
+    tools: AgentTools, request: RecentChangesRequest, thread_id: str | None
+) -> RecentChanges:
+    """What shipped to production for a service lately, and which change windows are open.
+
+    Release's answer to other agents. Read-only and deterministic: its own tools, no model.
+    """
+    now = datetime.now(UTC)
+    since = now - timedelta(minutes=request.since_minutes)
+
+    def about(service: str | None) -> bool:
+        return not request.service or service == request.service
+
+    events = tools.call(
+        "hub.recent_events",
+        thread_id,
+        types=[EventType.deploy_finished],
+        minutes=request.since_minutes,
+    )
+    deploys = [
+        DeploySummary(
+            service=e.data["service"],
+            version=e.data["version"],
+            status=e.data["status"],
+            at=e.occurred_at,
+            change_id=e.data.get("change_id"),
+        )
+        for e in events.items
+        if e.data["environment"] == "production" and about(e.data["service"])
+    ]
+    deployed = {d.change_id for d in deploys}
+    tickets = tools.call("change.upcoming", thread_id)
+    changes = [
+        ChangeSummary(**c.model_dump(include=set(ChangeSummary.model_fields)))
+        for c in tickets.items
+        # Deployed just now, or its window is open or closed within the period asked about.
+        if c.id in deployed
+        or (about(c.service) and c.window_start <= now and c.window_end >= since)
+    ]
+    kept = {c.id for c in changes} | {e.key for e in events.items}
+    return RecentChanges(
+        changes=changes,
+        deploys=sorted(deploys, key=lambda d: d.at),
+        sources=[s for s in [*tickets.sources, *events.sources] if s.ref in kept],
+    )
