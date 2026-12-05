@@ -758,6 +758,10 @@ class ReviewDecidedData(BaseModel):
     action: str
     decision: Literal["approve", "edit", "reject"]
     reviewer: str
+    draft: dict[str, Any] | None = Field(
+        default=None,
+        description="The draft the approver saw; the worker resumes only a run paused on it",
+    )
     comment: str | None = None
     edited_draft: dict[str, Any] | None = None
 

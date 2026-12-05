@@ -103,6 +103,6 @@ Set `TEAMHUB_TEST_DATABASE_URL` to a scratch database to run the edit tests agai
 Stand-ins that must not reach production as they are: the `X-Teamhub-User` header (anyone can
 claim to be anyone), the shared ingest and runner tokens, and the "Internal:" routes with no
 caller check (`POST /v1/cards`, `PUT /v1/teams/{team}/on-call`, `PUT /v1/teams/{team}/workstreams`,
-`PUT|DELETE /v1/reviews/{thread_id}/request`). `POST /v1/events` accepts a `ReviewDecided` event
-from any caller with the ingest token, which only the hub itself should create.
+`PUT|DELETE /v1/reviews/{thread_id}/request`). `POST /v1/events` refuses `ReviewDecided` (403):
+only `routes/reviews.py` creates it, after checking the approver. Keep that refusal.
 `GET /v1/inbox/{person}` returns any person's inbox. Do not build features that assume these are safe.

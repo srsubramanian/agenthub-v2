@@ -10,8 +10,9 @@ import hmac
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from teamhub_shared import audit
 from teamhub_shared.config import Settings, get_settings
-from teamhub_shared.models import EventAccepted, HubEvent
+from teamhub_shared.models import EventAccepted, EventType, HubEvent
 
 from teamhub_api.deps import PublisherDep, StoreDep
 
@@ -42,7 +43,15 @@ SourceDep = Annotated[str, Depends(event_source_identity)]
 async def accept_event(
     event: HubEvent, store: StoreDep, publisher: PublisherDep, actor: SourceDep
 ) -> EventAccepted:
-    """Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody."""
+    """Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody.
+
+    ``ReviewDecided`` is refused here: only the hub creates it, after it has checked that the
+    signed-in person is the review's named approver (``routes/reviews.py``). Accepting one from
+    outside would let any caller approve an agent's review.
+    """
+    if event.type == EventType.review_decided:
+        audit.record(actor, "event.refused", event.ref, {"key": event.key, "type": event.type})
+        raise HTTPException(403, "ReviewDecided events come only from the hub's review inbox")
     try:
         return await publisher.accept(store, event, actor)
     except Exception as exc:

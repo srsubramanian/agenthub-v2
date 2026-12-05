@@ -54,8 +54,9 @@ posts them. Builders take `build_graph(systems, llm=None)`.
   separate executor with its own permissions, which is not built.
 - **Agents never approve.** No node, tool or worker code may create a `ReviewDecision`, decide a
   review (its own or another agent's), or resume a paused run with anything but the approver's
-  decision delivered by the hub as a `ReviewDecided` event. Known gap: the worker does not yet
-  check that event against the open review (`docs/README.md`); do not widen it. `approver` is always a hub user, never an agent name.
+  decision delivered by the hub as a `ReviewDecided` event. `dispatch._resume` refuses a decision
+  that is not from the hub, not by the named approver, or not for the draft now open; keep those
+  checks. `approver` is always a hub user, never an agent name.
 - **Rules decide, Claude words.** Urgency, kind, gates, sources, owner and the review come from
   `decide`, which stays deterministic and tested. `write` may only change title, `why` and add one
   summary text part, and must fall back to the rules' words on any failure. Never let model output

@@ -42,8 +42,6 @@ Do not bake these into code; keep them behind config or an interface and ask fir
 Found in the 2026-12-05 review. They are listed so nobody builds on an assumption that is not
 true yet. Remove a line when its fix merges.
 
-- **A review decision can be forged.** `POST /v1/events` accepts a `ReviewDecided` event from any
-  caller, and the worker resumes the paused run without checking it against the open review.
 - **Identity is a stand-in.** The API trusts the `X-Teamhub-User` header, and routes marked
   "Internal:" (`POST /v1/cards`, on-call and workstream definitions, review request and
   withdraw) check no caller at all.

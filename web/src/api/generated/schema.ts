@@ -405,6 +405,10 @@ export interface paths {
         /**
          * Accept Event
          * @description Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody.
+         *
+         *     ``ReviewDecided`` is refused here: only the hub creates it, after it has checked that the
+         *     signed-in person is the review's named approver (``routes/reviews.py``). Accepting one from
+         *     outside would let any caller approve an agent's review.
          */
         post: operations["accept_event_v1_events_post"];
         delete?: never;

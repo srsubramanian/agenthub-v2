@@ -1125,7 +1125,7 @@
           "events"
         ],
         "summary": "Accept Event",
-        "description": "Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody.",
+        "description": "Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody.\n\n``ReviewDecided`` is refused here: only the hub creates it, after it has checked that the\nsigned-in person is the review's named approver (``routes/reviews.py``). Accepting one from\noutside would let any caller approve an agent's review.",
         "operationId": "accept_event_v1_events_post",
         "parameters": [
           {
