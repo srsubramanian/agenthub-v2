@@ -34,6 +34,8 @@ from teamhub_agents.ledger import MemoryWakeLedger, PostgresWakeLedger, WakeLedg
 from teamhub_agents.outbox import ApiOutbox, MemoryOutbox, Outbox
 from teamhub_agents.registry import REGISTRY
 from teamhub_agents.sources import ApiPullSource, EventSource, SqsSource
+from teamhub_agents.spec import check_specs
+from teamhub_agents.specs import SPECS
 from teamhub_agents.triggers import thread_id_for
 
 log = logging.getLogger("teamhub_agents.worker")
@@ -80,6 +82,26 @@ def wake_ledger() -> Iterator[WakeLedger]:
     yield PostgresWakeLedger(settings.database_url) if settings.database_url else MemoryWakeLedger()
 
 
+def load_specs() -> None:
+    """Refuse to start on a broken agent contract, and record what each agent is allowed to do."""
+    problems = check_specs(SPECS)
+    if problems:
+        raise SystemExit("agent specs break the contract:\n  " + "\n  ".join(problems))
+    for spec in SPECS:
+        audit.record(
+            "worker",
+            "spec.loaded",
+            None,
+            {
+                "agent": spec.name.value,
+                "agent_version": spec.version,
+                "status": spec.status,
+                "digest": spec.digest(),
+                "permissions": spec.permissions(),
+            },
+        )
+
+
 def systems_for(team: str):
     return demo_systems(team)  # TODO: real connectors once systems of record are confirmed
 
@@ -109,6 +131,7 @@ def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     thread_id = thread_id_for(agent, team=team, ref=ref)
     config = {"configurable": {"thread_id": thread_id}}
     with persistence() as checkpointer:
+        load_specs()
         graph = REGISTRY[agent](systems, llm).compile(checkpointer=checkpointer)
         return graph.invoke({"team": team, "thread_id": thread_id}, config)
 
@@ -130,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.listen or args.event:
         settings = get_settings()
         with persistence() as checkpointer, wake_ledger() as ledger:
+            load_specs()
             dispatcher = Dispatcher(
                 systems_for=systems_for,
                 checkpointer=checkpointer,

@@ -5,16 +5,20 @@ Knowledge, Briefing). **Briefing** and **Release** exist and are the only ones i
 the other three are names in `AgentName` with no graph yet (`docs/ambient-agents.md` has the order).
 Read `.claude/rules/agent-safety.md` before changing anything here.
 
-Design for what comes next, not built yet: `docs/specialist-agents.md` (one `AgentSpec` per agent,
-per-agent tool allowlists and MCP behind a gateway, typed questions between agents, the incident
-orchestrator). Do not add tools, MCP clients or agent-to-agent calls outside that design.
+`docs/specialist-agents.md` is the design for how agents fit together. Built: the agent contract
+(`AgentSpec`). Not built yet: tool allowlists and MCP behind a gateway, typed questions between
+agents, the incident orchestrator, the investigate step. Do not add tools, MCP clients or
+agent-to-agent calls outside that design.
 
 ## Layout
 
 - `graphs/<agent>.py`: one LangGraph `StateGraph` per agent, built by `build_graph(systems, llm=None)`.
-- `registry.py`: agent name → graph builder.
-- `routing.py`: the single list of event routes (event -> agent + meaningful thread); one
-  EventBridge rule per route. `triggers.py`: schedules, plus the event triggers from the routes.
+- `specs/<agent>.py`: one `AgentSpec` per agent (`spec.py`): version, status, what wakes it, the
+  card kinds, areas and review actions it may produce. **The spec is the permission**: the
+  dispatcher refuses a card or review outside it (`spec.refused`), and `check_specs` (CI test and
+  worker start) refuses a broken contract. `specs/planned.py` holds agents with no graph yet.
+- `registry.py`, `routing.py`, `triggers.py`: built from the specs. Do not add a route, schedule
+  or builder anywhere else. One EventBridge rule per route.
 - `dispatch.py`: one event -> wakes: dedupe with the wake ledger (`ledger.py`), audit
   `trigger.received`, run the graph on the thread, post the card and request or withdraw the review
   (`outbox.py`). `ReviewDecided` resumes the paused run. `sources.py`: local pull or SQS.
@@ -69,7 +73,9 @@ posts them. Builders take `build_graph(systems, llm=None)`.
   `Source` per card. Set `owner` when the subject has one. Do not use `Card.body`.
 - **One card per agent per thread.** Update the card for a thread; never post a second one.
 - **Audit every read, conclusion and proposal**, and every wake, including
-  the ones that were skipped or duplicates.
+  the ones that were skipped or duplicates. The dispatcher binds `agent_version` and `cause` (the
+  event key that started the chain) onto every record of a wake (`audit.bind`).
+- **Widening what an agent may do is a spec change**, with a version bump, reviewed by a person.
 - **Events** (`docs/event-layer.md`): agents only ever see a normalised `HubEvent`, never a
   vendor payload. Handling is idempotent by event key; an older event never overwrites newer news.
 - **One team.** Agents run for one team at a time; no cross-team reads or roll-ups yet.

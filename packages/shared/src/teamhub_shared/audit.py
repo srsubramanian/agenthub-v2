@@ -1,7 +1,9 @@
 """Append-only audit log helper. Every agent read, conclusion and proposal goes through record()."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -85,10 +87,32 @@ def redact(detail: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+_bound: ContextVar[Mapping[str, Any] | None] = ContextVar("audit_bound", default=None)
+
+
+@contextmanager
+def bind(**fields: Any) -> Iterator[None]:
+    """Stamp every record written inside the block with these fields (they never overwrite a
+    record's own). The dispatcher binds ``agent_version`` and ``cause`` (the key of the outside
+    event that started the chain), so one story can be traced across agents."""
+    token = _bound.set(
+        {**(_bound.get() or {}), **{k: v for k, v in fields.items() if v is not None}}
+    )
+    try:
+        yield
+    finally:
+        _bound.reset(token)
+
+
 def record(
     actor: str, action: str, thread_id: str | None = None, detail: Mapping[str, Any] | None = None
 ) -> AuditEntry:
-    entry = AuditEntry(actor=actor, action=action, thread_id=thread_id, detail=redact(detail or {}))
+    entry = AuditEntry(
+        actor=actor,
+        action=action,
+        thread_id=thread_id,
+        detail=redact({**(_bound.get() or {}), **(detail or {})}),
+    )
     _sink.write(entry)
     log.info("audit %s %s thread=%s", actor, action, thread_id)
     return entry

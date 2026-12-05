@@ -32,6 +32,8 @@ from teamhub_agents.ledger import WakeLedger
 from teamhub_agents.outbox import Outbox
 from teamhub_agents.registry import REGISTRY
 from teamhub_agents.routing import Wake, route
+from teamhub_agents.spec import AgentSpec, SpecViolation, card_problem, review_problem
+from teamhub_agents.specs import BY_NAME
 
 log = logging.getLogger(__name__)
 
@@ -57,7 +59,9 @@ class Dispatcher:
         outbox: Outbox,
         registry: dict[AgentName, Callable] | None = None,
         llm: ClaudeJSON | None = None,
+        specs: dict[AgentName, AgentSpec] | None = None,
     ) -> None:
+        self.specs = BY_NAME if specs is None else specs
         self.llm = llm
         self.systems_for = systems_for
         self.checkpointer = checkpointer
@@ -93,12 +97,16 @@ class Dispatcher:
         if not self.ledger.claim(event.key, wake.agent.value, wake.thread_id):
             audit.record(ROUTER, "wake.duplicate", wake.thread_id, detail)
             return WakeResult(wake.agent, wake.thread_id, "duplicate")
-        audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
+        spec = self.specs.get(wake.agent)
         try:
-            if event.type == EventType.review_decided:
-                result = self._resume(event, wake)
-            else:
-                result = self._run(event, wake)
+            # Everything this wake writes to the audit log carries the agent's spec version and
+            # the event that started the chain.
+            with audit.bind(agent_version=spec.version if spec else None, cause=event.key):
+                audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
+                if event.type == EventType.review_decided:
+                    result = self._resume(event, wake)
+                else:
+                    result = self._run(event, wake)
         except Exception as exc:
             self.ledger.finish(event.key, wake.agent.value, "failed", repr(exc))
             audit.record(ROUTER, "wake.failed", wake.thread_id, detail | {"error": repr(exc)})
@@ -115,10 +123,14 @@ class Dispatcher:
             "event": event.model_dump(mode="json"),
         }
         out = graph.invoke(state, config)
-        for card in out.get("cards", []):
-            self.outbox.post_card(card)
+        cards = out.get("cards", [])
+        request = None
         if "__interrupt__" in out:
             request = ReviewRequest.model_validate(out["__interrupt__"][0].value)
+        self._allowed(wake, cards, request)
+        for card in cards:
+            self.outbox.post_card(card)
+        if request:
             self.outbox.request_review(
                 wake.thread_id, AgentReview(team=event.team, agent=wake.agent, request=request)
             )
@@ -126,6 +138,18 @@ class Dispatcher:
         # A newer run that needs no review supersedes the paused one: withdraw its request.
         self.outbox.withdraw_review(wake.agent, wake.thread_id)
         return WakeResult(wake.agent, wake.thread_id, "ran")
+
+    def _allowed(self, wake: Wake, cards: list, request: ReviewRequest | None) -> None:
+        """Refuse the whole run's output if any of it is outside the agent's spec."""
+        spec = self.specs.get(wake.agent)
+        if spec is None:
+            return
+        problems = [p for c in cards if (p := card_problem(spec, c))]
+        if request and (p := review_problem(spec, request)):
+            problems.append(p)
+        if problems:
+            audit.record(ROUTER, "spec.refused", wake.thread_id, {"why": problems})
+            raise SpecViolation(f"{wake.agent.value}: {'; '.join(problems)}")
 
     def _resume(self, event: HubEvent, wake: Wake) -> WakeResult:
         graph = self._graph(wake.agent, event.team)
