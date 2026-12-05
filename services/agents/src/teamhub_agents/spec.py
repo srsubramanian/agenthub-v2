@@ -182,6 +182,8 @@ def check_specs(
                 bad(s, f"tool {tool!r} is not read-only")
         if s.investigate_tools and not s.investigate:
             bad(s, "investigate_tools set while investigate is off")
+        if s.investigate and not (s.asks if s.kind == "orchestrator" else s.investigate_tools):
+            bad(s, "investigate is on with nothing to look at")
         if not set(s.investigate_tools) <= set(s.tools):
             bad(s, "investigate_tools must be a subset of tools")
         for q in s.answers:

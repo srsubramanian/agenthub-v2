@@ -906,6 +906,24 @@
 .th-callout.th-tone--warn {
   color: var(--th-warn);
 }
+.th-findings {
+  font-size: 11.5px;
+  color: var(--th-body);
+  border-left: 2px dashed var(--th-meta);
+  padding-left: 8px;
+}
+.th-findings__label,
+.th-findings__sources {
+  color: var(--th-meta);
+}
+.th-findings__label {
+  font-size: 10.5px;
+  margin: 0 0 2px;
+}
+.th-findings ul {
+  margin: 0;
+  padding-left: 14px;
+}
 .th-progress progress {
   width: 100%;
   height: 4px;

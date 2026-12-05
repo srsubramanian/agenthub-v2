@@ -8,7 +8,7 @@ from teamhub_agents.spec import AgentSpec, Route
 SPEC = AgentSpec(
     name=AgentName.ops_watch,
     kind="specialist",
-    version="1.1.0",
+    version="1.2.0",
     status="live",
     thread_kind="alert",
     build=ops_watch.build_graph,
@@ -26,6 +26,9 @@ SPEC = AgentSpec(
     # It does not read CI or change tickets itself: it asks Release what changed.
     tools=("alerts.open", "oncall.current", "hub.recent_events"),
     asks=("recent_changes",),
+    # After the rules decide, Claude may look at other open alerts and recent outside events.
+    investigate=True,
+    investigate_tools=("alerts.open", "hub.recent_events"),
     answers={"open_alerts": ops_watch.answer_open_alerts},
     # A rule in decide hands a serious alert with a recent change to the incident orchestrator.
     emits=(EventType.incident_suspected, EventType.incident_closed),

@@ -42,3 +42,19 @@ test("an unknown part shows its fallback text", () => {
   render(<PartView part={part} now={NOW} />);
   expect(screen.getByText("Prod is 4.1.3")).toBeInTheDocument();
 });
+
+test("findings always carry the fixed label and their sources", () => {
+  const part: Part = {
+    type: "findings",
+    items: [
+      {
+        text: "PR-415 merged shortly before the alert.",
+        sources: [{ system: "scm", ref: "PR-415" }],
+      },
+    ],
+  };
+  render(<PartView part={part} now={NOW} />);
+  expect(screen.getByText("Claude's findings · not checked by rules")).toBeInTheDocument();
+  expect(screen.getByText(/PR-415 merged shortly/).closest("li")).toHaveTextContent("scm PR-415");
+  expect(summarize(part, NOW)).toBeNull();
+});

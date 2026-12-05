@@ -2102,6 +2102,9 @@
                 "$ref": "#/components/schemas/TextPart"
               },
               {
+                "$ref": "#/components/schemas/FindingsPart"
+              },
+              {
                 "$ref": "#/components/schemas/ActionBarPart"
               }
             ],
@@ -2113,6 +2116,7 @@
                 "callout": "#/components/schemas/CalloutPart",
                 "countdown": "#/components/schemas/CountdownPart",
                 "diff": "#/components/schemas/DiffPart",
+                "findings": "#/components/schemas/FindingsPart",
                 "person": "#/components/schemas/PersonPart",
                 "progress": "#/components/schemas/ProgressPart",
                 "sparkline": "#/components/schemas/SparklinePart",
@@ -2882,6 +2886,9 @@
                   "$ref": "#/components/schemas/TextPart"
                 },
                 {
+                  "$ref": "#/components/schemas/FindingsPart"
+                },
+                {
                   "$ref": "#/components/schemas/ActionBarPart"
                 }
               ],
@@ -2892,6 +2899,7 @@
                   "callout": "#/components/schemas/CalloutPart",
                   "countdown": "#/components/schemas/CountdownPart",
                   "diff": "#/components/schemas/DiffPart",
+                  "findings": "#/components/schemas/FindingsPart",
                   "person": "#/components/schemas/PersonPart",
                   "progress": "#/components/schemas/ProgressPart",
                   "sparkline": "#/components/schemas/SparklinePart",
@@ -3303,6 +3311,92 @@
         ],
         "title": "EventType",
         "description": "What happened. Doubles as the EventBridge ``detail-type``."
+      },
+      "Finding": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 280,
+            "title": "Text"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/FindingSource"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "Finding"
+      },
+      "FindingSource": {
+        "properties": {
+          "system": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "System"
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Ref"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "system",
+          "ref"
+        ],
+        "title": "FindingSource"
+      },
+      "FindingsPart": {
+        "properties": {
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Plain text shown if this part cannot be rendered"
+          },
+          "type": {
+            "type": "string",
+            "const": "findings",
+            "title": "Type",
+            "default": "findings"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FindingsPart",
+        "description": "What Claude found when it looked further after the rules had decided the card.\n\nA hint, always shown with a fixed label saying so: it is not checked by rules and changes\nnothing else on the card. Only an agent's investigate step writes it; people and chat cannot."
       },
       "HTTPValidationError": {
         "properties": {
@@ -3889,6 +3983,9 @@
                 "$ref": "#/components/schemas/TextPart"
               },
               {
+                "$ref": "#/components/schemas/FindingsPart"
+              },
+              {
                 "$ref": "#/components/schemas/ActionBarPart"
               }
             ],
@@ -3900,6 +3997,7 @@
                 "callout": "#/components/schemas/CalloutPart",
                 "countdown": "#/components/schemas/CountdownPart",
                 "diff": "#/components/schemas/DiffPart",
+                "findings": "#/components/schemas/FindingsPart",
                 "person": "#/components/schemas/PersonPart",
                 "progress": "#/components/schemas/ProgressPart",
                 "sparkline": "#/components/schemas/SparklinePart",

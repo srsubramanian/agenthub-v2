@@ -29,8 +29,8 @@ def _card(**kw) -> Card:
     return Card.model_validate(base | kw)
 
 
-def test_catalog_has_twelve_parts_and_a_schema():
-    assert len(PART_TYPES) == 12
+def test_catalog_has_thirteen_parts_and_a_schema():
+    assert len(PART_TYPES) == 13
     schema = catalog_schema()
     assert set(schema["discriminator"]["mapping"]) == set(PART_TYPES)
 

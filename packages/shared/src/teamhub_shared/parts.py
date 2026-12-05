@@ -198,6 +198,29 @@ class TextPart(_Part):
     text: Text
 
 
+class FindingSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    system: Short
+    ref: Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class Finding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: Text
+    sources: list[FindingSource] = Field(min_length=1, max_length=5)
+
+
+class FindingsPart(_Part):
+    """What Claude found when it looked further after the rules had decided the card.
+
+    A hint, always shown with a fixed label saying so: it is not checked by rules and changes
+    nothing else on the card. Only an agent's investigate step writes it; people and chat cannot.
+    """
+
+    type: Literal["findings"] = "findings"
+    items: list[Finding] = Field(min_length=1, max_length=3)
+
+
 class ActionBarPart(_Part):
     type: Literal["action_bar"] = "action_bar"
     actions: list[CardAction] = Field(min_length=1, max_length=4)
@@ -215,6 +238,7 @@ Part = Annotated[
     | ProgressPart
     | CountdownPart
     | TextPart
+    | FindingsPart
     | ActionBarPart,
     Field(discriminator="type"),
 ]
@@ -231,8 +255,13 @@ PART_TYPES: tuple[str, ...] = (
     "progress",
     "countdown",
     "text",
+    "findings",
     "action_bar",
 )
+
+# Parts only an agent may write. A person or the chat bar can remove one from their own view, but
+# cannot add or rewrite it, so "Claude's findings" on a card always came from an investigate step.
+AGENT_ONLY_PARTS = frozenset({"findings"})
 
 part_adapter: TypeAdapter[Part] = TypeAdapter(Part)
 

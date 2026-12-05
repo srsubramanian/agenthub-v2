@@ -19,6 +19,9 @@ from teamhub_shared import audit
 from teamhub_shared.consults import (
     ChangeSummary,
     DeploySummary,
+    PullRequests,
+    PullRequestsRequest,
+    PullRequestSummary,
     RecentChanges,
     RecentChangesRequest,
 )
@@ -373,4 +376,25 @@ def answer_recent_changes(
         changes=changes,
         deploys=sorted(deploys, key=lambda d: d.at),
         sources=[s for s in [*tickets.sources, *events.sources] if s.ref in kept],
+    )
+
+
+def answer_pull_requests(
+    tools: AgentTools, request: PullRequestsRequest, thread_id: str | None
+) -> PullRequests:
+    """Pull requests merged lately, all or those shipping under one change ticket.
+
+    Release's answer to other agents. Read-only and deterministic: its own tools, no model.
+    """
+    merged = tools.call(
+        "scm.list_pull_requests", thread_id, state="merged", hours=request.since_hours
+    )
+    kept = [p for p in merged.items if not request.change or p.change == request.change][:20]
+    ids = {p.id for p in kept}
+    return PullRequests(
+        pull_requests=[
+            PullRequestSummary(**p.model_dump(include=set(PullRequestSummary.model_fields)))
+            for p in kept
+        ],
+        sources=[s for s in merged.sources if s.ref in ids],
     )

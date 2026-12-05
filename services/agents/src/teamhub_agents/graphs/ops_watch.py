@@ -19,6 +19,7 @@ from teamhub_shared.models import AgentName, Area, Card, CardKind, EventType, Hu
 from teamhub_shared.tools import AgentTools, ToolFailed
 
 from teamhub_agents.context import AgentContext
+from teamhub_agents.investigate import look_further, with_findings
 from teamhub_agents.wording import reword
 
 AGENT = AgentName.ops_watch
@@ -45,6 +46,7 @@ class OpsState(TypedDict, total=False):
     related: dict[str, Any] | None  # Release's answer; None = asked and not answered
     asked: bool
     cards: list[Card]
+    findings: list[dict[str, Any]]  # this run's investigate step; decide never reads it
     emit: list[dict[str, Any]]  # hub events for the dispatcher to publish (spec.emits)
 
 
@@ -309,18 +311,29 @@ def build_graph(ctx: AgentContext):
         )
         return {"cards": [card], "emit": emit, "suspected": suspected}
 
+    def investigate(state: OpsState) -> OpsState:
+        """Claude may look further, inside a budget. Its findings are a labelled hint: they are
+        written after the rules decided and never change urgency, sources, reviews or events."""
+        cards = state.get("cards", [])
+        facts = {"alert": state.get("alert"), "recent_changes": state.get("related")}
+        found = look_further(ctx.investigator, cards[0], facts) if cards else []
+        return {"findings": found}  # always set, so an old run's findings never linger
+
     def write(state: OpsState) -> OpsState:
         """Claude writes the card's words; urgency and the possible changes stay as decided."""
         facts = {"alert": state.get("alert"), "recent_changes": state.get("related")}
-        return {"cards": [reword(llm, AGENT, c, facts) for c in state.get("cards", [])]}
+        cards = [reword(llm, AGENT, c, facts) for c in state.get("cards", [])]
+        return {"cards": [with_findings(c, state.get("findings")) for c in cards]}
 
     g = StateGraph(OpsState)
     g.add_node("gather", gather)
     g.add_node("decide", decide)
+    g.add_node("investigate", investigate)
     g.add_node("write", write)
     g.add_edge(START, "gather")
     g.add_edge("gather", "decide")
-    g.add_edge("decide", "write")
+    g.add_edge("decide", "investigate")
+    g.add_edge("investigate", "write")
     g.add_edge("write", END)
     return g
 

@@ -257,6 +257,22 @@ class AgentTools:
         self.allowed = frozenset(allowed)
         self._catalog = catalog
         self._backends = backends
+        self._chosen_by: str | None = None
+
+    def for_model(self, subset: Iterable[str]) -> "AgentTools":
+        """The same tools narrowed to ``subset``, with every call audited as the model's choice."""
+        allowed = self.allowed & frozenset(subset)
+        narrowed = AgentTools(self.agent, self.team, allowed, self._catalog, self._backends)
+        narrowed._chosen_by = "model"
+        return narrowed
+
+    def describe(self) -> dict[str, type[BaseModel]]:
+        """Each callable tool's argument model, for showing a model what it may call."""
+        return {
+            name: self._catalog[name].args
+            for name in sorted(self.allowed)
+            if name in self._catalog and name in self._backends
+        }
 
     def _refuse(self, tool: str, thread_id: str | None, why: str) -> ToolRefused:
         audit.record(
@@ -306,7 +322,8 @@ class AgentTools:
                 "count": len(items),
                 "digest": hashlib.sha256(body.encode()).hexdigest()[:16],
                 "sources": [s.ref for s in sources][:20],
-            },
+            }
+            | ({"chosen_by": self._chosen_by} if self._chosen_by else {}),
         )
         return ToolResult(tool, items, sources)
 

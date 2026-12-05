@@ -69,15 +69,18 @@ class McpServers:
         )
 
     async def _tools(self, client: Any) -> dict[str, Any]:
+        """Every tool the server offers, by name. A name offered twice maps to ``None``: which
+        definition would run is unknown, so it can never match a pin."""
         found: dict[str, Any] = {}
         cursor = None
         for _ in range(MAX_TOOL_PAGES):
             page = await client.list_tools(cursor=cursor, cache_mode="bypass")
-            found |= {t.name: t for t in page.tools}
+            for tool in page.tools:
+                found[tool.name] = None if tool.name in found else tool
             cursor = page.next_cursor
             if not cursor:
-                break
-        return found
+                return found
+        raise RuntimeError(f"the server lists more than {MAX_TOOL_PAGES} pages of tools")
 
     def pins(self, server: str) -> dict[str, dict[str, Any]]:
         """What the server offers now: each tool's pin and read-only mark. For review and re-pin."""
@@ -90,6 +93,7 @@ class McpServers:
                         "read_only": bool(t.annotations and t.annotations.read_only_hint),
                     }
                     for name, t in (await self._tools(client)).items()
+                    if t is not None
                 }
 
         return self._wait(work)
@@ -99,9 +103,12 @@ class McpServers:
             # Verdicts are returned, not raised, inside the connection: the client's task group
             # would wrap an exception raised here.
             async with self._client(binding.server) as client:
-                tool = (await self._tools(client)).get(binding.tool)
-                if tool is None:
+                tools = await self._tools(client)
+                if binding.tool not in tools:
                     return "the server no longer offers it", None
+                tool = tools[binding.tool]
+                if tool is None:
+                    return "the server offers it twice", None
                 if tool_pin(tool.name, tool.description, tool.input_schema) != binding.pin:
                     return "its name, description or input schema changed", None
                 if not (tool.annotations and tool.annotations.read_only_hint is True):
@@ -114,6 +121,9 @@ class McpServers:
         if result.is_error:
             raise RuntimeError("the server returned an error")
         structured = result.structured_content
+        if structured is None:
+            # Text only: there is nothing typed to read, and that is not the same as "none found".
+            raise RuntimeError("the server returned no structured result")
         # A tool that returns a list or a bare value is wrapped as {"result": ...}.
         if isinstance(structured, dict) and set(structured) == {"result"}:
             return structured["result"]

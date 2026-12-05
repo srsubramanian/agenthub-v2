@@ -85,15 +85,21 @@ class ClaudeJSON:
             raise LLMError("the model returned JSON that is not an object")
         return data
 
-    def json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+    def json(
+        self, system: str, user: str, schema: dict[str, Any], timeout: float | None = None
+    ) -> dict[str, Any]:
         req = self._request(system, user, schema)
+        client = self.client
         try:
+            if timeout is not None:
+                # A hard limit for this one request: no retries, which would each get the limit.
+                client = client.with_options(timeout=timeout, max_retries=0)
             if self.fallbacks:
-                response = self.client.beta.messages.create(
+                response = client.beta.messages.create(
                     betas=[FALLBACK_BETA], fallbacks="default", **req
                 )
             else:
-                response = self.client.messages.create(**req)
+                response = client.messages.create(**req)
         except Exception as exc:  # SDK errors, network, auth: all mean "use the rules"
             raise LLMError(f"{type(exc).__name__}: {exc}") from exc
         return self._parse(response)

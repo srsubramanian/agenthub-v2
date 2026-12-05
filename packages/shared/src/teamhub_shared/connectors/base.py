@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ChangeTicket(BaseModel):
@@ -29,7 +29,7 @@ class PipelineRun(BaseModel):
 class PullRequest(BaseModel):
     """A pull request as the hub sees it, whichever source-control system it came from."""
 
-    id: str
+    id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9._#-]+$")
     title: str
     author: str
     state: str  # open | merged | declined

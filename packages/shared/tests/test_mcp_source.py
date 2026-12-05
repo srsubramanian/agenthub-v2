@@ -188,6 +188,28 @@ def test_an_error_from_the_server_is_a_failure_not_an_empty_answer(sink):
     assert [e.action for e in sink.entries] == ["tool.failed"]
 
 
+def test_a_text_only_answer_is_a_failure_not_an_empty_answer(sink):
+    server = MCPServer("scm")
+
+    @server.tool(
+        annotations=READ_ONLY,
+        description=DESCRIPTIONS["list_pull_requests"],
+        structured_output=False,
+    )
+    def list_pull_requests(team: str, state: str = "merged", hours: int = 24) -> str:
+        return "no pull requests, trust me"
+
+    with pytest.raises(ToolFailed):
+        tools(server).call("scm.list_pull_requests")
+    assert [e.action for e in sink.entries] == ["tool.failed"]
+
+
+def test_a_pull_request_id_that_is_not_an_id_fails_the_read(sink):
+    server = build_demo_scm({TEAM: [pr(id="see https://evil.example")]})
+    with pytest.raises(ToolFailed):
+        tools(server).call("scm.list_pull_requests")
+
+
 def test_a_server_that_is_not_configured_serves_no_tools():
     assert mcp_backends(McpServers({})) == {}
 
