@@ -1,28 +1,51 @@
-"""Worker entrypoint: run one agent once for one team/thread.
+"""Worker entrypoint.
 
-Local:  uv run python -m teamhub_agents.worker --agent briefing --team payments-core
-ECS:    started by EventBridge with the same arguments.
+Run one agent once (schedules, by hand):
+    uv run python -m teamhub_agents.worker --agent briefing --team payments-core
+Listen for events and wake agents (the ambient mode; docs/event-layer.md):
+    uv run python -m teamhub_agents.worker --listen --post-to http://localhost:8000
+    Locally it long-polls the API's event queue; with TEAMHUB_EVENTS_QUEUE_URL set it reads SQS.
+Handle one event from a file or stdin (a HubEvent or an EventBridge envelope):
+    uv run python -m teamhub_agents.worker --event event.json
 """
 
 import argparse
 import json
 import logging
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
-from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.base import BaseCheckpointSaver, maybe_add_typed_methods
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from teamhub_shared import audit
 from teamhub_shared.config import get_settings
 from teamhub_shared.connectors.fake import demo_systems
-from teamhub_shared.models import AgentName
+from teamhub_shared.events import EVENT_SOURCE, from_eventbridge
+from teamhub_shared.models import AgentName, AgentReview, HubEvent, ReviewRequest
 
+from teamhub_agents.dispatch import Dispatcher
+from teamhub_agents.ledger import MemoryWakeLedger, PostgresWakeLedger, WakeLedger
+from teamhub_agents.outbox import ApiOutbox, MemoryOutbox, Outbox
 from teamhub_agents.registry import REGISTRY
+from teamhub_agents.sources import ApiPullSource, EventSource, SqsSource
 from teamhub_agents.triggers import thread_id_for
 
 log = logging.getLogger("teamhub_agents.worker")
+
+# Our models that agent state holds; the checkpointer may rebuild only these from a checkpoint.
+CHECKPOINT_TYPES = [
+    ("teamhub_shared.models", name)
+    for name in ("Card", "ReviewRequest", "ReviewDecision", "Source")
+]
+
+
+def checkpoint_serde() -> JsonPlusSerializer:
+    return JsonPlusSerializer(allowed_msgpack_modules=CHECKPOINT_TYPES)
 
 
 @contextmanager
@@ -34,7 +57,7 @@ def persistence() -> Iterator[BaseCheckpointSaver]:
     """
     settings = get_settings()
     if not settings.database_url:
-        yield InMemorySaver()
+        yield InMemorySaver(serde=checkpoint_serde())
         return
     # Production: Aurora via langgraph-checkpoint-postgres (install the [aws] extra).
     from langgraph.checkpoint.postgres import PostgresSaver  # noqa: PLC0415
@@ -44,9 +67,39 @@ def persistence() -> Iterator[BaseCheckpointSaver]:
     try:
         with PostgresSaver.from_conn_string(settings.database_url) as saver:
             saver.setup()
+            saver.serde = maybe_add_typed_methods(checkpoint_serde())
             yield saver
     finally:
         audit.set_sink(previous)
+
+
+@contextmanager
+def wake_ledger() -> Iterator[WakeLedger]:
+    settings = get_settings()
+    yield PostgresWakeLedger(settings.database_url) if settings.database_url else MemoryWakeLedger()
+
+
+def systems_for(team: str):
+    return demo_systems(team)  # TODO: real connectors once systems of record are confirmed
+
+
+def read_event(path: str) -> HubEvent:
+    raw = json.loads(sys.stdin.read() if path == "-" else Path(path).read_text())
+    return (
+        from_eventbridge(raw) if raw.get("source") == EVENT_SOURCE else HubEvent.model_validate(raw)
+    )
+
+
+def listen(dispatcher: Dispatcher, source: EventSource, once: bool = False) -> None:
+    log.info("listening for events (Ctrl-C to stop)")
+    while True:
+        try:
+            source.poll(dispatcher.handle)
+        except httpx.HTTPError as exc:
+            log.warning("event source unreachable (%s); retrying in 3s", exc)
+            time.sleep(3)
+        if once:
+            return
 
 
 def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
@@ -59,21 +112,55 @@ def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     p = argparse.ArgumentParser()
-    p.add_argument("--agent", type=AgentName, choices=list(REGISTRY), required=True)
-    p.add_argument("--team", required=True)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--agent", type=AgentName, choices=list(REGISTRY), help="Run one agent once")
+    mode.add_argument("--listen", action="store_true", help="Wake agents on events")
+    mode.add_argument("--event", metavar="FILE", help="Handle one event ('-' for stdin)")
+    p.add_argument("--team", help="With --agent")
     p.add_argument("--ref", help="Change ticket, release or incident ID (thread)")
-    p.add_argument("--post-to", help="Local only: API base URL to push cards to")
+    p.add_argument("--post-to", help="API base URL to post cards and reviews to")
     args = p.parse_args(argv)
 
+    outbox: Outbox = ApiOutbox(args.post_to) if args.post_to else MemoryOutbox()
+    if args.listen or args.event:
+        settings = get_settings()
+        with persistence() as checkpointer, wake_ledger() as ledger:
+            dispatcher = Dispatcher(
+                systems_for=systems_for, checkpointer=checkpointer, ledger=ledger, outbox=outbox
+            )
+            if args.event:
+                results = dispatcher.handle(read_event(args.event))
+                json.dump([r.__dict__ for r in results], sys.stdout, indent=2, default=str)
+                print()
+                return 0
+            if settings.events_queue_url:
+                source: EventSource = SqsSource(settings.events_queue_url, settings.aws_region)
+            elif args.post_to:
+                source = ApiPullSource(args.post_to)
+            else:
+                p.error("--listen needs --post-to (local queue) or TEAMHUB_EVENTS_QUEUE_URL (SQS)")
+            try:
+                listen(dispatcher, source)
+            except KeyboardInterrupt:
+                return 0
+        return 0
+
+    if not args.team:
+        p.error("--agent needs --team")
     result = run(args.agent, args.team, args.ref)
     cards = [c.model_dump(mode="json") for c in result.get("cards", [])]
-    if args.post_to:
-        for card in cards:
-            httpx.post(f"{args.post_to}/v1/cards", json=card, timeout=10).raise_for_status()
+    for card in result.get("cards", []):
+        outbox.post_card(card)
     if "__interrupt__" in result:
-        log.info("run paused for review: %s", result["__interrupt__"][0].value)
+        request = ReviewRequest.model_validate(result["__interrupt__"][0].value)
+        log.info("run paused for review: %s", request.action)
+        thread = result["thread_id"]
+        outbox.request_review(
+            thread, AgentReview(team=args.team, agent=args.agent, request=request)
+        )
     json.dump(cards, sys.stdout, indent=2)
     print()
     return 0

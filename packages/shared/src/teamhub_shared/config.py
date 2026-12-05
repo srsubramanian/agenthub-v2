@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     runner_token: SecretStr | None = None
     runner_request_ttl_seconds: int = 300
     runner_skills_dir: str = "runner-skills"  # versioned skill bundles + registry.json
+    # Event layer (docs/event-layer.md). "local": the API's store is the queue and the worker pulls
+    # from /v1/events/pull. "eventbridge": the API publishes to the bus; rules feed an SQS queue the
+    # worker reads (events_queue_url). The pull endpoint only answers when env=local.
+    event_bus: str = "local"
+    event_bus_name: str = "teamhub"
+    events_queue_url: str | None = None
+    # Shared token adapters send as "Authorization: Bearer ..." to POST /v1/events. Unset = no
+    # check (local only). Stand-in until adapters sign requests with IAM.
+    events_ingest_token: SecretStr | None = None
 
 
 @lru_cache

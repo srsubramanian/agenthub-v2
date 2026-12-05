@@ -1,0 +1,146 @@
+"""Turn one hub event into agent wakes: route, dedupe, audit, run, post results.
+
+    event -> routing.route() -> for each wake:
+        agent not enabled?        audit wake.skipped
+        ledger says seen?         audit wake.duplicate
+        else                      audit trigger.received, run the agent's graph on the wake's
+                                  thread, post its card, request or withdraw its review
+
+A ``ReviewDecided`` event resumes the paused run of that thread instead of starting a new one.
+"""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.types import Command
+from teamhub_shared import audit
+from teamhub_shared.connectors.fake import FakeSystems
+from teamhub_shared.models import (
+    AgentName,
+    AgentReview,
+    EventType,
+    HubEvent,
+    ReviewDecision,
+    ReviewRequest,
+)
+
+from teamhub_agents.ledger import WakeLedger
+from teamhub_agents.outbox import Outbox
+from teamhub_agents.registry import REGISTRY
+from teamhub_agents.routing import Wake, route
+
+log = logging.getLogger(__name__)
+
+ROUTER = "event-router"  # audit actor for routing decisions
+
+
+@dataclass
+class WakeResult:
+    agent: AgentName
+    thread_id: str
+    outcome: str  # ran | resumed | stale | duplicate | skipped | failed
+    review: bool = False
+
+
+class Dispatcher:
+    def __init__(
+        self,
+        *,
+        systems_for: Callable[[str], FakeSystems],
+        checkpointer: BaseCheckpointSaver,
+        ledger: WakeLedger,
+        outbox: Outbox,
+        registry: dict[AgentName, Callable] | None = None,
+    ) -> None:
+        self.systems_for = systems_for
+        self.checkpointer = checkpointer
+        self.ledger = ledger
+        self.outbox = outbox
+        self.registry = REGISTRY if registry is None else registry
+        self._graphs: dict[tuple[AgentName, str], Any] = {}
+
+    def _graph(self, agent: AgentName, team: str):
+        key = (agent, team)
+        if key not in self._graphs:
+            builder = self.registry[agent]
+            self._graphs[key] = builder(self.systems_for(team)).compile(
+                checkpointer=self.checkpointer
+            )
+        return self._graphs[key]
+
+    def handle(self, event: HubEvent) -> list[WakeResult]:
+        wakes = route(event)
+        if not wakes:
+            audit.record(ROUTER, "event.unrouted", event.ref, _detail(event))
+            return []
+        results = []
+        for wake in wakes:
+            results.append(self._wake(event, wake))
+        return results
+
+    def _wake(self, event: HubEvent, wake: Wake) -> WakeResult:
+        detail = _detail(event) | {"agent": wake.agent.value, "route": wake.route}
+        if wake.agent not in self.registry:
+            audit.record(ROUTER, "wake.skipped", wake.thread_id, detail | {"why": "not enabled"})
+            return WakeResult(wake.agent, wake.thread_id, "skipped")
+        if not self.ledger.claim(event.key, wake.agent.value, wake.thread_id):
+            audit.record(ROUTER, "wake.duplicate", wake.thread_id, detail)
+            return WakeResult(wake.agent, wake.thread_id, "duplicate")
+        audit.record(wake.agent, "trigger.received", wake.thread_id, detail)
+        try:
+            if event.type == EventType.review_decided:
+                result = self._resume(event, wake)
+            else:
+                result = self._run(event, wake)
+        except Exception as exc:
+            self.ledger.finish(event.key, wake.agent.value, "failed", repr(exc))
+            audit.record(ROUTER, "wake.failed", wake.thread_id, detail | {"error": repr(exc)})
+            raise
+        self.ledger.finish(event.key, wake.agent.value, "done", result.outcome)
+        return result
+
+    def _run(self, event: HubEvent, wake: Wake) -> WakeResult:
+        graph = self._graph(wake.agent, event.team)
+        config = {"configurable": {"thread_id": wake.thread_id}}
+        state = {
+            "team": event.team,
+            "thread_id": wake.thread_id,
+            "event": event.model_dump(mode="json"),
+        }
+        out = graph.invoke(state, config)
+        for card in out.get("cards", []):
+            self.outbox.post_card(card)
+        if "__interrupt__" in out:
+            request = ReviewRequest.model_validate(out["__interrupt__"][0].value)
+            self.outbox.request_review(
+                wake.thread_id, AgentReview(team=event.team, agent=wake.agent, request=request)
+            )
+            return WakeResult(wake.agent, wake.thread_id, "ran", review=True)
+        # A newer run that needs no review supersedes the paused one: withdraw its request.
+        self.outbox.withdraw_review(wake.agent, wake.thread_id)
+        return WakeResult(wake.agent, wake.thread_id, "ran")
+
+    def _resume(self, event: HubEvent, wake: Wake) -> WakeResult:
+        graph = self._graph(wake.agent, event.team)
+        config = {"configurable": {"thread_id": wake.thread_id}}
+        pending = graph.get_state(config).interrupts
+        if not pending:
+            # A newer run already superseded the review, or the checkpoint is gone.
+            audit.record(wake.agent, "review.stale", wake.thread_id, _detail(event))
+            return WakeResult(wake.agent, wake.thread_id, "stale")
+        d = event.data
+        decision = ReviewDecision(
+            decision=d["decision"],
+            reviewer=d["reviewer"],
+            comment=d.get("comment"),
+            edited_draft=d.get("edited_draft"),
+        )
+        graph.invoke(Command(resume=decision.model_dump()), config)
+        return WakeResult(wake.agent, wake.thread_id, "resumed")
+
+
+def _detail(event: HubEvent) -> dict[str, Any]:
+    return {"event": event.key, "type": event.type.value, "source": event.source}

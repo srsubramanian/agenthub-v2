@@ -1,0 +1,30 @@
+agent: release
+# Event-driven scenarios: a thread (change ticket CHG-1042) receives events in order.
+# Mirrored by services/agents/tests/test_release.py and test_events.py.
+thread: CHG-1042
+scenarios:
+  - name: main already red before any event
+    events: []
+    expect: {kind: release_slipping, urgency: [80, 90], review: hold_release}
+  - name: green build puts it back on track
+    events: [BuildPassed]
+    expect: {kind: go_no_go, urgency: [40, 60], title_ends: "on track", review: none}
+  - name: red build drafts a hold for the change approver
+    events: [BuildPassed, BuildFailed]
+    expect: {kind: release_slipping, urgency: [80, 90], why_contains: "integration tests",
+             review: hold_release, approver: priya.n}
+  - name: thread remembers the green build when tests fail
+    events: [BuildPassed, TestRunFinished(failed=3)]
+    expect: {gates: {Main green: ok, Regression tests: fail}, review: hold_release}
+  - name: fix supersedes the hold
+    events: [BuildFailed, BuildPassed]
+    expect: {title_ends: "on track", review: withdrawn}
+  - name: an older event never overwrites newer news
+    events: [BuildPassed(at=now), BuildFailed(at=now-1h)]
+    expect: {gates: {Main green: ok}, review: none}
+  - name: production deploy closes the release
+    events: [BuildPassed, DeployFinished(production, succeeded)]
+    expect: {kind: live_window, urgency: [0, 30], title_ends: "released"}
+  - name: replayed event
+    events: [BuildFailed(raw_id=x), BuildFailed(raw_id=x)]
+    expect: {wakes: 1, audit_contains: wake.duplicate}

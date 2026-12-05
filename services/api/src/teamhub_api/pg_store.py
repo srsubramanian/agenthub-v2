@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from teamhub_shared.audit import AuditEntry
+from teamhub_shared.events import HubEvent
 from teamhub_shared.models import (
     CanvasEdit,
     CanvasEvent,
@@ -322,6 +323,72 @@ class PostgresStore(Store):
         async with self.pool.connection() as conn:
             rows = await (await conn.execute(sql, args)).fetchall()
         return [ValidationRun.model_validate(r["doc"]) for r in rows]
+
+    # --- hub events -------------------------------------------------------------------------------
+
+    async def add_hub_event(self, event: HubEvent, *, delivered: bool) -> bool:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute(
+                "INSERT INTO hub_events "
+                "(key, type, source, team, ref, occurred_at, received_at, delivered_at, doc) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, CASE WHEN %s THEN now() END, %s) "
+                "ON CONFLICT (key) DO NOTHING",
+                (
+                    event.key,
+                    event.type.value,
+                    event.source,
+                    event.team,
+                    event.ref,
+                    event.occurred_at,
+                    event.received_at,
+                    delivered,
+                    _doc(event),
+                ),
+            )
+            return cur.rowcount == 1
+
+    async def forget_hub_event(self, key: str) -> None:
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                "DELETE FROM hub_events WHERE key = %s AND delivered_at IS NOT NULL "
+                "AND received_at > now() - interval '5 minutes'",
+                (key,),
+            )
+
+    async def claim_hub_events(self, limit: int = 20) -> list[HubEvent]:
+        # SKIP LOCKED: two local workers never get the same event.
+        async with self.pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "UPDATE hub_events SET delivered_at = now() WHERE key IN ("
+                    "  SELECT key FROM hub_events WHERE delivered_at IS NULL"
+                    "  ORDER BY seq LIMIT %s FOR UPDATE SKIP LOCKED"
+                    ") RETURNING seq, doc",
+                    (limit,),
+                )
+            ).fetchall()
+        return [HubEvent.model_validate(r["doc"]) for r in sorted(rows, key=lambda r: r["seq"])]
+
+    async def list_hub_events(self, team: str, limit: int = 50) -> list[HubEvent]:
+        async with self.pool.connection() as conn:
+            rows = await (
+                await conn.execute(
+                    "SELECT doc FROM hub_events WHERE team = %s ORDER BY seq DESC LIMIT %s",
+                    (team, limit),
+                )
+            ).fetchall()
+        return [HubEvent.model_validate(r["doc"]) for r in rows]
+
+    async def find_agent_card(self, team: str, agent: str, thread_id: str) -> Card | None:
+        async with self.pool.connection() as conn:
+            row = await (
+                await conn.execute(
+                    "SELECT doc FROM cards WHERE team = %s AND agent = %s "
+                    "AND thread_id = %s AND doc <> '{}'::jsonb ORDER BY created_at LIMIT 1",
+                    (team, agent, thread_id),
+                )
+            ).fetchone()
+        return Card.model_validate(row["doc"]) if row else None
 
     # --- inbox ------------------------------------------------------------------------------------
 

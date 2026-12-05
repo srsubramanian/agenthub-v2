@@ -8,9 +8,14 @@ Read `.claude/rules/agent-safety.md` before changing anything here.
 
 - `graphs/<agent>.py`: one LangGraph `StateGraph` per agent, built by `build_graph(systems)`.
 - `registry.py`: agent name → graph builder.
-- `triggers.py`: EventBridge event patterns and schedules, and how each maps to a `thread_id`.
-- `worker.py`: process entrypoint. `python -m teamhub_agents.worker --agent briefing --team X`.
-  In ECS it is started by EventBridge with the same arguments.
+- `routing.py`: the single list of event routes (event -> agent + meaningful thread); one
+  EventBridge rule per route. `triggers.py`: schedules, plus the event triggers from the routes.
+- `dispatch.py`: one event -> wakes: dedupe with the wake ledger (`ledger.py`), audit
+  `trigger.received`, run the graph on the thread, post the card and request or withdraw the review
+  (`outbox.py`). `ReviewDecided` resumes the paused run. `sources.py`: local pull or SQS.
+- `worker.py`: process entrypoint. `--agent briefing --team X` runs once (schedules);
+  `--listen --post-to URL` is the ambient mode; `--event FILE` handles one event.
+  See `docs/event-layer.md`.
 - `evals/`: recorded scenarios per agent; every agent ships with one.
 
 ## Graph shape
@@ -19,7 +24,9 @@ Read `.claude/rules/agent-safety.md` before changing anything here.
 optional `review` (LangGraph `interrupt()` with a `ReviewRequest`) → `emit` (cards, inbox items).
 
 - Thread ID = release ID, incident ID or change ticket; pass it as `config["configurable"]["thread_id"]`
-  so every event about one thing lands in one thread.
+  so every event about one thing lands in one thread. Graph state persists across runs of a thread:
+  the triggering event arrives as `state["event"]`; keep what later runs need (e.g. latest signal
+  per gate, with its time, so an older event never overwrites newer news).
 - Checkpointer: `InMemorySaver` locally and in tests; `PostgresSaver` on Aurora in production
   (`pip install teamhub-agents[aws]`), so runs can pause for hours awaiting review.
 - Long-term memory: LangGraph Postgres Store, namespaced `(team, agent)`.

@@ -31,6 +31,8 @@ make install        # uv sync + npm install
 make dev-db         # local Postgres + OpenSearch (docker compose)
 make api            # FastAPI on :8000
 make worker         # run the Briefing agent once, locally
+make listen         # worker in ambient mode: wakes agents on events (docs/event-layer.md)
+make event E=build-failed  # fire a sample event at the API; make event-story for a sequence
 make test           # pytest across the workspace
 make lint / fmt     # ruff
 make web / web-test # Vite dev server / vitest

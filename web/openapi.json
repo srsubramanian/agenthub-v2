@@ -1119,6 +1119,185 @@
         }
       }
     },
+    "/v1/events": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Accept Event",
+        "description": "Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody.",
+        "operationId": "accept_event_v1_events_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HubEvent-Input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "List Events",
+        "description": "Recent events for a team, newest first.",
+        "operationId": "list_events_v1_events_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HubEvent-Output"
+                  },
+                  "title": "Response List Events V1 Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/pull": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Pull Events",
+        "description": "Local stand-in for the worker's SQS queue: undelivered events, oldest first.\n\nLong-polls up to ``wait`` seconds. Each event is handed out once. Only when env=local and\nTEAMHUB_EVENT_BUS=local; in production the worker reads SQS.",
+        "operationId": "pull_events_v1_events_pull_get",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 30,
+              "minimum": 0,
+              "default": 20,
+              "title": "Wait"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HubEvent-Output"
+                  },
+                  "title": "Response Pull Events V1 Events Pull Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/inbox/{person}": {
       "get": {
         "tags": [
@@ -1222,7 +1401,7 @@
           "reviews"
         ],
         "summary": "Decide",
-        "description": "Record an approver's decision and resume the paused run.\n\nReviews raised from the canvas assistant resume here, in the API's own LangGraph run. Agent\nworker reviews are resumed by the worker (TODO: enqueue via EventBridge). Executing an approved\naction belongs to a separate executor with its own permissions; it is not wired yet, so an\napproval is recorded and nothing outside the hub changes.",
+        "description": "Record an approver's decision and resume the paused run.\n\nReviews raised from the canvas assistant resume here, in the API's own LangGraph run. Agent\nworker reviews resume in the worker: the decision goes out as a ``ReviewDecided`` event on the\nevent bus, routed back to the agent that asked. Executing an approved action belongs to a\nseparate executor with its own permissions; it is not wired yet, so an approval is recorded and\nnothing outside the hub changes.",
         "operationId": "decide_v1_reviews__thread_id__decision_post",
         "parameters": [
           {
@@ -1262,6 +1441,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DecisionAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reviews/{thread_id}/request": {
+      "put": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Request Review",
+        "description": "Internal: an agent worker's run paused for review; put it in the approver's inbox.\n\nOne open review per thread. The same request again is a no-op; a different one (a newer run of\nthe same thread drafted something else) supersedes the open one.",
+        "operationId": "request_review_v1_reviews__thread_id__request_put",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Withdraw Review",
+        "description": "Internal: the agent's latest run no longer needs the review it asked for (e.g. main went\ngreen again), so the open request is withdrawn. Withdrawing nothing is fine.",
+        "operationId": "withdraw_review_v1_reviews__thread_id__request_delete",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AgentName"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWithdrawn"
                 }
               }
             }
@@ -1877,6 +2158,41 @@
           "assistant"
         ],
         "title": "AgentName"
+      },
+      "AgentReview": {
+        "properties": {
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          },
+          "request": {
+            "$ref": "#/components/schemas/ReviewRequest"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Defaults to the reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "agent",
+          "request"
+        ],
+        "title": "AgentReview",
+        "description": "An agent worker asks the hub to put its paused run's review in the approver's inbox."
       },
       "ApprovedQuery": {
         "properties": {
@@ -2950,6 +3266,40 @@
         ],
         "title": "EditStatus"
       },
+      "EventAccepted": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "title": "Duplicate",
+            "description": "True when this key was seen before; nothing was woken"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "duplicate"
+        ],
+        "title": "EventAccepted"
+      },
+      "EventType": {
+        "type": "string",
+        "enum": [
+          "BuildFailed",
+          "BuildPassed",
+          "TestRunFinished",
+          "DeployFinished",
+          "TicketMoved",
+          "AlertFired",
+          "AlertResolved",
+          "ReviewDecided"
+        ],
+        "title": "EventType",
+        "description": "What happened. Doubles as the EventBridge ``detail-type``."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2984,6 +3334,133 @@
           "card_id"
         ],
         "title": "HideCard"
+      },
+      "HubEvent-Input": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/EventType"
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "title": "Source",
+            "description": "Which system said so, by kind: ci, change, alerts, jira, tests, hub"
+          },
+          "raw_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Raw Id",
+            "description": "The source's own ID for this occurrence"
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Team"
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Ref",
+            "description": "What the event is about: change ticket, release, incident or run ID"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "Typed by `type`; see DATA_MODELS"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "source",
+          "raw_id",
+          "team",
+          "ref",
+          "occurred_at"
+        ],
+        "title": "HubEvent",
+        "description": "Something happened in a system the team watches, in one shape for every agent."
+      },
+      "HubEvent-Output": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/EventType"
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "title": "Source",
+            "description": "Which system said so, by kind: ci, change, alerts, jira, tests, hub"
+          },
+          "raw_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Raw Id",
+            "description": "The source's own ID for this occurrence"
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Team"
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Ref",
+            "description": "What the event is about: change ticket, release, incident or run ID"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "Typed by `type`; see DATA_MODELS"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Idempotency key: the same occurrence from the same source is one event.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "source",
+          "raw_id",
+          "team",
+          "ref",
+          "occurred_at",
+          "key"
+        ],
+        "title": "HubEvent",
+        "description": "Something happened in a system the team watches, in one shape for every agent."
       },
       "InboxItem": {
         "properties": {
@@ -3527,6 +4004,63 @@
         ],
         "title": "ReviewDecision",
         "description": "What the approver sends back; resumes the paused run."
+      },
+      "ReviewRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action",
+            "description": "e.g. post_status_update, hold_release, rollback"
+          },
+          "approver": {
+            "type": "string",
+            "title": "Approver",
+            "description": "Named person who must approve"
+          },
+          "draft": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Draft"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "approver",
+          "draft",
+          "reason"
+        ],
+        "title": "ReviewRequest",
+        "description": "Payload an agent passes to LangGraph interrupt() when it wants to change state."
+      },
+      "ReviewWithdrawn": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "withdrawn"
+        ],
+        "title": "ReviewWithdrawn"
       },
       "RunRequest": {
         "properties": {

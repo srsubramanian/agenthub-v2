@@ -389,6 +389,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Events
+         * @description Recent events for a team, newest first.
+         */
+        get: operations["list_events_v1_events_get"];
+        put?: never;
+        /**
+         * Accept Event
+         * @description Accept one normalised event. A replay of a known ``key`` is accepted and wakes nobody.
+         */
+        post: operations["accept_event_v1_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pull Events
+         * @description Local stand-in for the worker's SQS queue: undelivered events, oldest first.
+         *
+         *     Long-polls up to ``wait`` seconds. Each event is handed out once. Only when env=local and
+         *     TEAMHUB_EVENT_BUS=local; in production the worker reads SQS.
+         */
+        get: operations["pull_events_v1_events_pull_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inbox/{person}": {
         parameters: {
             query?: never;
@@ -463,12 +510,41 @@ export interface paths {
          * @description Record an approver's decision and resume the paused run.
          *
          *     Reviews raised from the canvas assistant resume here, in the API's own LangGraph run. Agent
-         *     worker reviews are resumed by the worker (TODO: enqueue via EventBridge). Executing an approved
-         *     action belongs to a separate executor with its own permissions; it is not wired yet, so an
-         *     approval is recorded and nothing outside the hub changes.
+         *     worker reviews resume in the worker: the decision goes out as a ``ReviewDecided`` event on the
+         *     event bus, routed back to the agent that asked. Executing an approved action belongs to a
+         *     separate executor with its own permissions; it is not wired yet, so an approval is recorded and
+         *     nothing outside the hub changes.
          */
         post: operations["decide_v1_reviews__thread_id__decision_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/{thread_id}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Request Review
+         * @description Internal: an agent worker's run paused for review; put it in the approver's inbox.
+         *
+         *     One open review per thread. The same request again is a no-op; a different one (a newer run of
+         *     the same thread drafted something else) supersedes the open one.
+         */
+        put: operations["request_review_v1_reviews__thread_id__request_put"];
+        post?: never;
+        /**
+         * Withdraw Review
+         * @description Internal: the agent's latest run no longer needs the review it asked for (e.g. main went
+         *     green again), so the open request is withdrawn. Withdrawing nothing is fine.
+         */
+        delete: operations["withdraw_review_v1_reviews__thread_id__request_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -698,6 +774,21 @@ export interface components {
          * @enum {string}
          */
         AgentName: "release" | "quality" | "ops_watch" | "knowledge" | "briefing" | "assistant";
+        /**
+         * AgentReview
+         * @description An agent worker asks the hub to put its paused run's review in the approver's inbox.
+         */
+        AgentReview: {
+            /** Team */
+            team: string;
+            agent: components["schemas"]["AgentName"];
+            request: components["schemas"]["ReviewRequest"];
+            /**
+             * Title
+             * @description Defaults to the reason
+             */
+            title?: string | null;
+        };
         /** ApprovedQuery */
         ApprovedQuery: {
             /** Name */
@@ -1176,6 +1267,22 @@ export interface components {
          * @enum {string}
          */
         EditStatus: "preview" | "kept" | "shared" | "discarded" | "undone" | "review_requested" | "empty";
+        /** EventAccepted */
+        EventAccepted: {
+            /** Key */
+            key: string;
+            /**
+             * Duplicate
+             * @description True when this key was seen before; nothing was woken
+             */
+            duplicate: boolean;
+        };
+        /**
+         * EventType
+         * @description What happened. Doubles as the EventBridge ``detail-type``.
+         * @enum {string}
+         */
+        EventType: "BuildFailed" | "BuildPassed" | "TestRunFinished" | "DeployFinished" | "TicketMoved" | "AlertFired" | "AlertResolved" | "ReviewDecided";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1190,6 +1297,93 @@ export interface components {
              * @enum {string}
              */
             op: "hide_card";
+        };
+        /**
+         * HubEvent
+         * @description Something happened in a system the team watches, in one shape for every agent.
+         */
+        "HubEvent-Input": {
+            type: components["schemas"]["EventType"];
+            /**
+             * Source
+             * @description Which system said so, by kind: ci, change, alerts, jira, tests, hub
+             */
+            source: string;
+            /**
+             * Raw Id
+             * @description The source's own ID for this occurrence
+             */
+            raw_id: string;
+            /** Team */
+            team: string;
+            /**
+             * Ref
+             * @description What the event is about: change ticket, release, incident or run ID
+             */
+            ref: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at?: string;
+            /**
+             * Data
+             * @description Typed by `type`; see DATA_MODELS
+             */
+            data?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * HubEvent
+         * @description Something happened in a system the team watches, in one shape for every agent.
+         */
+        "HubEvent-Output": {
+            type: components["schemas"]["EventType"];
+            /**
+             * Source
+             * @description Which system said so, by kind: ci, change, alerts, jira, tests, hub
+             */
+            source: string;
+            /**
+             * Raw Id
+             * @description The source's own ID for this occurrence
+             */
+            raw_id: string;
+            /** Team */
+            team: string;
+            /**
+             * Ref
+             * @description What the event is about: change ticket, release, incident or run ID
+             */
+            ref: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at?: string;
+            /**
+             * Data
+             * @description Typed by `type`; see DATA_MODELS
+             */
+            data?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Key
+             * @description Idempotency key: the same occurrence from the same source is one event.
+             */
+            readonly key: string;
         };
         /** InboxItem */
         InboxItem: {
@@ -1405,6 +1599,37 @@ export interface components {
             } | null;
             /** Comment */
             comment?: string | null;
+        };
+        /**
+         * ReviewRequest
+         * @description Payload an agent passes to LangGraph interrupt() when it wants to change state.
+         */
+        ReviewRequest: {
+            /**
+             * Action
+             * @description e.g. post_status_update, hold_release, rollback
+             */
+            action: string;
+            /**
+             * Approver
+             * @description Named person who must approve
+             */
+            approver: string;
+            /** Draft */
+            draft: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+            /** Allowed */
+            allowed?: string[];
+        };
+        /** ReviewWithdrawn */
+        ReviewWithdrawn: {
+            /** Thread Id */
+            thread_id: string;
+            /** Withdrawn */
+            withdrawn: boolean;
         };
         /**
          * RunRequest
@@ -2664,6 +2889,105 @@ export interface operations {
             };
         };
     };
+    list_events_v1_events_get: {
+        parameters: {
+            query: {
+                team: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HubEvent-Output"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_event_v1_events_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HubEvent-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_events_v1_events_pull_get: {
+        parameters: {
+            query?: {
+                wait?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HubEvent-Output"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     inbox_v1_inbox__person__get: {
         parameters: {
             query?: never;
@@ -2761,6 +3085,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_review_v1_reviews__thread_id__request_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_review_v1_reviews__thread_id__request_delete: {
+        parameters: {
+            query: {
+                agent: components["schemas"]["AgentName"];
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWithdrawn"];
                 };
             };
             /** @description Validation Error */

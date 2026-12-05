@@ -39,10 +39,18 @@ def demo_systems(team: str = "payments-core") -> FakeSystems:
                 status="approved",
                 window_start=now + timedelta(hours=6),
                 window_end=now + timedelta(hours=8),
-                approver="release-manager",
+                approver="priya.n",  # fake; approvers per review type are an open decision
             )
         ],
-        runs=[PipelineRun(id="run-881", team=team, status="failed", finished_at=now)],
+        runs=[
+            PipelineRun(
+                id="run-881",
+                team=team,
+                status="failed",
+                finished_at=now - timedelta(hours=2),
+                branch="main",
+            )
+        ],
         shifts=[
             OnCallShift(
                 team=team,
