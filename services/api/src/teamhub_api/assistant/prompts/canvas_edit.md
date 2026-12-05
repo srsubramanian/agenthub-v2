@@ -19,7 +19,8 @@ Return `{"summary": "...", "ops": [...]}`:
 
 - `summary`: one plain sentence saying what you changed, for example "Showed only the failing gates
   on the Settlement 4.2 card." If you change nothing, say why and suggest one thing to try.
-- `ops`: at most 10 changes, each one of: `set_title`, `set_urgency`, `set_area`, `replace_part`,
+- `ops`: at most 10 changes. Write each change as a string holding one JSON object that matches
+  `op_schema`, for example `"{\"op\": \"hide_card\", \"card_id\": \"card_123\"}"`. Each one of: `set_title`, `set_urgency`, `set_area`, `replace_part`,
   `add_part`, `remove_part`, `hide_card`, `show_card`, `request_action`.
 
 Rules:

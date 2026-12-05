@@ -22,8 +22,8 @@ systems of record; those belong to the agent workers.
   private (only the author sees a kept edit), share writes new card versions, undo writes the
   previous version back as a newer one. History is never rewritten.
 - `assistant/`: the canvas assistant, a LangGraph run (`plan` -> `check` -> optional `review`
-  interrupt). `models.py` picks Bedrock when `TEAMHUB_BEDROCK_MODEL_ID` is set and `[aws]` is
-  installed, else offline keyword rules. Prompt in `assistant/prompts/`. The server validates every
+  interrupt). `models.py` uses Claude via `teamhub_shared.llm` (Bedrock in production, the
+  Anthropic API locally, `docs/claude-locally.md`), else offline keyword rules. Prompt in `assistant/prompts/`. The server validates every
   op (`teamhub_shared.edits`); real-world actions become review inbox items, never direct.
 - `routes/cards.py` also: pin/unpin, notes (straight to team), `/versions` (card history).
 - `routes/inbox.py`: `/v1/inbox/{person}`.

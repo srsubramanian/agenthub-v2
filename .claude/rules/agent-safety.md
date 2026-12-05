@@ -19,6 +19,7 @@ paths:
   agent per thread at urgency >= 80.
 - **No sensitive data**: never place PAN, CVV, tokens, passwords or customer PII on a card, inbox
   item, memory entry or log line. Redact before writing.
-- **Models**: Bedrock model IDs from config. Prompts live in `prompts/` files, not inline f-strings
+- **Models**: through `teamhub_shared.llm` only; model IDs from config. The Anthropic API is for
+  local testing only (refused outside `TEAMHUB_ENV=local`). Prompts live in `prompts/` files, not inline f-strings
   over raw user input.
 - Every new agent ships with an eval in `services/agents/evals/`.

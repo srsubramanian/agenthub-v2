@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from teamhub_shared import audit
 from teamhub_shared.config import get_settings
 from teamhub_shared.connectors.fake import demo_systems
+from teamhub_shared.llm import make_llm
 from teamhub_shared.models import AgentName
 
 from teamhub_agents.registry import REGISTRY
@@ -51,10 +52,11 @@ def persistence() -> Iterator[BaseCheckpointSaver]:
 
 def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     systems = demo_systems(team)  # TODO: real connectors once systems of record are confirmed
+    llm = make_llm(get_settings())  # None = the rules write the cards' words
     thread_id = thread_id_for(agent, team=team, ref=ref)
     config = {"configurable": {"thread_id": thread_id}}
     with persistence() as checkpointer:
-        graph = REGISTRY[agent](systems).compile(checkpointer=checkpointer)
+        graph = REGISTRY[agent](systems, llm).compile(checkpointer=checkpointer)
         return graph.invoke({"team": team, "thread_id": thread_id}, config)
 
 

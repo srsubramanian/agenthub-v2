@@ -7,7 +7,8 @@
   08:00 briefing). Each rule targets the worker with `--agent <name> --thread-id <release/incident id>`.
 - **Aurora PostgreSQL**: cards, inbox items, LangGraph checkpoints, Postgres Store (long-term memory),
   audit log. **OpenSearch**: search over the brain.
-- **Bedrock** for models; model IDs come from config, never hardcoded.
+- **Bedrock** for models (`AnthropicBedrockMantle`, `TEAMHUB_BEDROCK_MODEL_ID`); model IDs come from
+  config, never hardcoded. Never set `ANTHROPIC_API_KEY` in a deployed environment.
 
 IaC is not chosen yet (CDK vs Terraform); add it here when decided.
 
