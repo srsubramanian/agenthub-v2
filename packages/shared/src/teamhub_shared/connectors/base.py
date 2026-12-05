@@ -26,6 +26,21 @@ class PipelineRun(BaseModel):
     branch: str | None = None
 
 
+class PullRequest(BaseModel):
+    """A pull request as the hub sees it, whichever source-control system it came from."""
+
+    id: str
+    title: str
+    author: str
+    state: str  # open | merged | declined
+    branch: str  # the branch it comes from
+    target: str = "main"
+    updated_at: datetime
+    merged_at: datetime | None = None
+    change: str | None = None  # the change ticket it ships under, when the system links one
+    url: str | None = None
+
+
 class ChangeSource(Protocol):
     def upcoming_changes(self, team: str, hours: int = 24) -> list[ChangeTicket]: ...
 

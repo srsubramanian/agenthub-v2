@@ -8,7 +8,7 @@ description: Add a new ambient agent (LangGraph graph, trigger, eval and wiring)
    schedule) and its outputs (card, notify, question, review). Read `.claude/rules/agent-safety.md`.
 2. **Graph.** Copy `services/agents/src/teamhub_agents/graphs/briefing.py` to
    `graphs/<name>.py`. Keep the shape: `gather` (reads through `ctx.tools.call(...)` only; list each tool name in the
-   spec's `tools`, and add a new tool to `teamhub_shared.tools.CATALOG` if none fits) →
+   spec's `tools`, and add a new tool to `teamhub_shared.tools.CATALOG` if none fits; a tool served by an MCP server needs an `mcp` binding with a reviewed pin, see `make mcp-pins`) →
    `decide` (rules: urgency, the `why` line, sources, parts from the catalog) → `write` (Claude may
    reword the card through `wording.reword`; the rules' words are the fallback). The graph returns
    `cards`; the worker posts them. If it proposes a state change, add a `review` node after `write`

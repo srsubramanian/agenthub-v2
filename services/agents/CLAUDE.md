@@ -6,9 +6,9 @@ exist; Quality and Knowledge are names in `AgentName` with no graph yet (`docs/a
 Read `.claude/rules/agent-safety.md` before changing anything here.
 
 `docs/specialist-agents.md` is the design for how agents fit together. Built: the agent contract
-(`AgentSpec`), the tool gateway with per-agent allowlists over connector tools, typed
-questions between agents, and the incident orchestrator. Not built yet: MCP servers behind
-the gateway, the investigate step. Do not add tools, MCP clients or
+(`AgentSpec`), the tool gateway with per-agent allowlists over connector tools and MCP servers
+(a demo source-control server today; no agent lists its `scm.*` tools yet), typed
+questions between agents, and the incident orchestrator. Not built yet: the investigate step. Do not add tools, MCP clients or
 agent-to-agent calls outside that design.
 
 ## Layout

@@ -1,8 +1,8 @@
 # Specialist agents: a router, narrow specialists and one orchestrator
 
 Status: steps 1 to 5 of the build order are built (the agent contract; the tool gateway over
-connector tools; typed questions; Ops watch; the incident orchestrator). MCP servers behind the
-gateway, the investigate step and the eval harness are design
+connector tools and MCP servers, with a demo source-control server; typed questions; Ops watch;
+the incident orchestrator). The investigate step and the eval harness are design
 (2026-12-05). Scope: one team. Builds on
 [ambient-agents.md](ambient-agents.md) (what each agent is for) and
 [event-layer.md](event-layer.md) (how agents wake). The three main choices were decided
@@ -111,8 +111,9 @@ demo data only.
 
 - *Connector tools* wrap the read-only protocols in `teamhub_shared.connectors.base` (what the
   graphs call directly today).
-- *MCP tools* come from MCP servers (for example a Bitbucket server), loaded with LangChain's MCP
-  adapter inside the gateway. Graphs never import an MCP or vendor SDK.
+- *MCP tools* come from MCP servers (for example a Bitbucket server), read with the official MCP
+  client inside the gateway (`teamhub_shared.mcp_source`; LangChain's adapter is not needed
+  because code, not the model, calls tools). Graphs never import an MCP or vendor SDK.
 
 Every tool has a catalog entry in code: hub name (`<system kind>.<verb>`, such as `ci.recent_runs`
 or `scm.get_pull_request`), which server or connector serves it, `read_only: true`, a typed input
@@ -127,7 +128,8 @@ decision; nothing in a graph names one.
 2. *Agent:* a mapped tool is callable only by agents whose spec lists it.
 3. *Pin:* the entry records a digest of the server tool's name, description and input schema. If
    the server later changes what a tool means, the gateway refuses it (`tool.refused`, reason
-   `changed`) until a person reviews and re-pins. A server's own `readOnlyHint` is required but
+   `changed`) until a person reviews and re-pins. The pin is checked on every call, before the
+   tool runs; `make mcp-pins` shows what each server offers against the catalog. A server's own `readOnlyHint` is required but
    never trusted alone.
 
 Credentials: one read-scoped service account per system, from the environment (Secrets Manager into
@@ -366,8 +368,13 @@ Small PRs, each with tests and green CI, all on demo data:
    trimmed and redacted results, citations, audit; Release and Briefing read through `ctx.tools`.
    A failed tool fails the wake, which is retried, so unknown is never read as good; keeping the
    last known facts with a notice comes with Ops watch.
-   **Still to build:** the MCP tool source with a small fake read-only MCP server on demo data,
-   the schema pin and call timeouts.
+   **MCP (built):** `teamhub_shared.mcp_source` serves catalog entries that carry an `mcp`
+   binding (server name, server tool, pin). Checked on every call: the tool exists, matches its
+   pin and is marked read-only; a time limit; no elicitation, sampling or roots. A demo
+   source-control server (`connectors/demo_mcp.py`) serves `scm.list_pull_requests` and
+   `scm.get_pull_request`; its write tool `merge_pull_request` is unmapped and unreachable. No
+   agent lists the `scm` tools yet: the investigate step is their first user. Real servers and
+   their credentials wait for the systems of record.
 3. **Questions (built):** catalog (`teamhub_shared.consults`), in-process bus
    (`teamhub_agents.consults`), `recent_changes` answered by Release from the hub's event history
    (`hub.recent_events`) and change tickets. `release_status` and the others come with the

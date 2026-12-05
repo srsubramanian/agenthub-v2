@@ -10,6 +10,10 @@ paths:
   with the tool names their spec lists. Connectors expose read methods only. A method that changes external state
   (send, post, page, hold release, rollback, transition ticket) must not exist on a connector used by
   an agent node directly.
+- **MCP servers sit behind the gateway** (`teamhub_shared.mcp_source`). A server's tool is
+  reachable only through a catalog entry that pins it; write tools are never mapped; a tool whose
+  description or schema changed is refused until a person re-pins it. Never call an MCP client
+  from a graph, and never answer a server's elicitation or sampling request.
 - **Agents talk to each other only through typed questions** (`teamhub_shared.consults`): no
   free text, no prompts, depth one. A missing answer is unknown, never "nothing found".
 - **State changes go through a Review.** The agent drafts the action, calls LangGraph `interrupt()`

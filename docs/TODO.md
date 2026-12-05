@@ -38,6 +38,9 @@ Remove a line in the PR that fixes it, and update "Known gaps" in [README.md](RE
 - [ ] `hub.recent_events` lets an agent read any outside event type. Add allowed types per agent.
 - [ ] Make `AgentTools` and `AgentAsk` closed objects (no reachable gateway or bus), and add a CI
   check that graphs never touch `_backends`, `_bus` or `tools_for`.
+- [ ] MCP: one short connection per tool call today (fine in memory). For real servers add the
+  HTTP transport with a read-scoped service account from the environment, reuse connections, and
+  map `team` to the server's own project or repository names in config.
 - [ ] Accept events only for known teams (one team today; `team` comes from the event).
 - [ ] Emitted events live in the dispatcher's memory during a chain. Retried on redelivery today;
   move them to an outbox table or the bus when the worker runs as more than one instance.

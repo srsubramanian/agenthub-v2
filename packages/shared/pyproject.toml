@@ -8,6 +8,8 @@ dependencies = [
   "pydantic-settings>=2.4",
   # Claude models: Anthropic API locally, Amazon Bedrock in production (teamhub_shared.llm).
   "anthropic>=2.17",
+  # MCP servers as tool sources behind the gateway (teamhub_shared.mcp_source).
+  "mcp>=2.3",
 ]
 
 [build-system]

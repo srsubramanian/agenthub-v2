@@ -27,6 +27,13 @@ Code both processes use: data models, connectors, the audit helper and config. N
   results; `AgentTools.call` allows only an agent's listed tools, drops unknown fields, redacts
   cardholder data and credentials, returns `Source` citations and audits every call
   (`tool.call`, `tool.refused`, `tool.failed`, `tool.redacted`). Never add a tool that writes.
+- `mcp_source.py`: MCP servers as a second source of tools behind the same gateway, and the only
+  module that talks MCP. A catalog entry with an `mcp` binding names the server, the server's tool
+  and a pin (digest of its name, description and input schema). Every call first checks that the
+  tool exists, matches the pin and is marked read-only, then runs it with a time limit; the server
+  cannot ask the client anything. A changed tool is refused until a person reviews it and updates
+  the pin (`make mcp-pins`). Never map a server's write tool.
+  `connectors/demo_mcp.py` is the demo source-control server (fake pull requests).
 - `consults.py`: the fixed catalog of typed questions agents may ask each other (request model,
   answer model, the one agent that answers). No free text between agents.
 - `audit.py`: `record(actor, action, thread_id, detail)`. Every agent read, conclusion and proposal

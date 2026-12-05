@@ -150,6 +150,13 @@ def check_specs(
     def bad(spec: AgentSpec, what: str) -> None:
         problems.append(f"{spec.name.value}: {what}")
 
+    for tool in catalog.values():
+        if tool.mcp is None:
+            continue
+        if not tool.read_only:
+            problems.append(f"catalog: {tool.name} maps an MCP tool that is not read-only")
+        if not re.fullmatch(r"[0-9a-f]{64}", tool.mcp.pin):
+            problems.append(f"catalog: {tool.name} maps an MCP tool without a pin")
     names = [s.name for s in specs]
     for name in {n for n in names if names.count(n) > 1}:
         problems.append(f"{name.value}: more than one spec")
