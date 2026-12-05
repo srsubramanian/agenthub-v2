@@ -122,6 +122,10 @@ skill or a digest mismatch.
 3. **Hardening**: signing, sandbox limits, redaction, kill switch, MDM packaging, security review.
 4. **Changes**: `change` skills behind Review interrupts.
 
+## Use cases
+
+- [Prod validation](prod-validation.md): the Playwright regression suite that can't run in AWS.
+
 ## Open decisions (do not assume)
 
 - Runner language and packaging, and which MDM it ships through.
