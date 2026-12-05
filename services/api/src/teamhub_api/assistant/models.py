@@ -1,10 +1,10 @@
 """Models the canvas assistant can use. Both return a raw proposal ``{"summary", "ops"}``; the
 server validates it, so a model can be wrong but never unsafe.
 
-- ``BedrockEditModel``: Claude on Bedrock via ``langchain-aws`` (``teamhub-api[aws]``; set
-  ``TEAMHUB_BEDROCK_MODEL_ID``).
+- ``ClaudeEditModel``: Claude through :mod:`teamhub_shared.llm`: the Anthropic API locally
+  (``ANTHROPIC_API_KEY``), Bedrock in production (``TEAMHUB_BEDROCK_MODEL_ID``).
 - ``RuleEditModel``: deterministic keyword rules. Used offline, in tests, and as the fallback when
-  Bedrock is not configured or a call fails.
+  no model is configured or a call fails.
 """
 
 import json
@@ -14,6 +14,7 @@ from importlib import resources
 from typing import Any, Protocol
 
 from teamhub_shared.config import Settings
+from teamhub_shared.llm import ClaudeJSON, LLMError, make_llm
 from teamhub_shared.models import AREA_LABELS, Area
 
 log = logging.getLogger(__name__)
@@ -285,60 +286,67 @@ class RuleEditModel:
         return {"summary": HELP, "ops": []}
 
 
-# --- Bedrock --------------------------------------------------------------------------------------
+# --- Claude (Anthropic API locally, Bedrock in production) ---------------------------------------
 
+# Structured outputs need a closed schema, and op_schema is open-ended (parts), so each op comes
+# back as a JSON string. The server parses and validates every op (parse_ops), so a wrong op is
+# dropped, never applied.
 PROPOSAL_SCHEMA: dict[str, Any] = {
-    "title": "canvas_edit",
-    "description": "A small, validated change to the team canvas",
     "type": "object",
     "properties": {
         "summary": {"type": "string", "description": "One sentence: what you changed"},
         "ops": {
             "type": "array",
-            "maxItems": 10,
-            "items": {"type": "object", "description": "One op matching op_schema"},
+            "description": "At most 10 changes",
+            "items": {"type": "string", "description": "One op, a JSON object matching op_schema"},
         },
     },
     "required": ["summary", "ops"],
+    "additionalProperties": False,
 }
 
 
-class BedrockEditModel:
-    """Claude on Bedrock with structured output. Falls back to rules if a call fails."""
+def decode_ops(raw: list[Any]) -> list[Any]:
+    """Each op arrives as a JSON string. Keep what parses; the server validates the rest."""
+    ops: list[Any] = []
+    for item in raw:
+        if isinstance(item, dict):
+            ops.append(item)
+            continue
+        try:
+            ops.append(json.loads(item))
+        except (TypeError, json.JSONDecodeError):
+            ops.append({"op": "unparseable", "raw": str(item)[:200]})
+    return ops
 
-    def __init__(self, model_id: str, region: str, fallback: EditModel | None = None) -> None:
-        from langchain_aws import ChatBedrockConverse  # noqa: PLC0415 - optional extra
 
-        self.name = f"bedrock:{model_id}"
+class ClaudeEditModel:
+    """Claude with structured output. Falls back to the rules if a call fails."""
+
+    def __init__(self, llm: ClaudeJSON, fallback: EditModel | None = None) -> None:
+        self.llm = llm
+        self.name = llm.name
         self.fallback = fallback or RuleEditModel()
-        llm = ChatBedrockConverse(model=model_id, region_name=region, temperature=0)
-        self.chain = llm.with_structured_output(PROPOSAL_SCHEMA)
         self.prompt = load_prompt("canvas_edit")
 
     async def propose(self, context: dict[str, Any]) -> Proposal:
-        from langchain_core.messages import HumanMessage, SystemMessage  # noqa: PLC0415
-
         try:
-            result = await self.chain.ainvoke(
-                [SystemMessage(self.prompt), HumanMessage(json.dumps(context, default=str))]
+            result = await self.llm.ajson(
+                self.prompt, json.dumps(context, default=str), PROPOSAL_SCHEMA
             )
-        except Exception:
-            log.exception("bedrock canvas edit failed; using rules")
+        except LLMError as exc:
+            log.warning("canvas edit model failed (%s); using rules", exc)
             proposal = await self.fallback.propose(context)
-            return proposal | {"model": f"{self.fallback.name} (Bedrock unavailable)"}
-        if not isinstance(result, dict):
-            return {"summary": "The assistant returned nothing usable.", "ops": []}
-        return result
+            return proposal | {"model": f"{self.fallback.name} (model unavailable)"}
+        return {
+            "summary": str(result.get("summary") or ""),
+            "ops": decode_ops(list(result.get("ops") or [])),
+        }
 
 
 def choose_model(settings: Settings) -> EditModel:
-    """Bedrock when configured and installed, otherwise the offline rules."""
-    if not settings.bedrock_model_id:
-        return RuleEditModel()
-    try:
-        return BedrockEditModel(settings.bedrock_model_id, settings.aws_region)
-    except ImportError:
-        log.warning(
-            "TEAMHUB_BEDROCK_MODEL_ID is set but langchain-aws is not installed; using rules"
-        )
-        return RuleEditModel()
+    """Claude when a provider is configured (see teamhub_shared.llm), otherwise the rules."""
+    llm = make_llm(settings)
+    model: EditModel = ClaudeEditModel(llm) if llm else RuleEditModel()
+    log.info("canvas assistant model: %s", model.name)
+    return model

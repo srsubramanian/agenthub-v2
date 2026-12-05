@@ -23,8 +23,10 @@ optional `review` (LangGraph `interrupt()` with a `ReviewRequest`) → `emit` (c
 - Checkpointer: `InMemorySaver` locally and in tests; `PostgresSaver` on Aurora in production
   (`pip install teamhub-agents[aws]`), so runs can pause for hours awaiting review.
 - Long-term memory: LangGraph Postgres Store, namespaced `(team, agent)`.
-- Models: Bedrock via `langchain-aws`, model ID from `Settings.bedrock_model_id`. The skeleton's
-  `decide` nodes are deterministic rules; put LLM calls behind a function you can fake in tests.
+- Models: `teamhub_shared.llm.make_llm(settings)`: Bedrock in production, the Anthropic API locally
+  (`docs/claude-locally.md`), `None` with neither. `decide` nodes stay deterministic rules; the
+  `write` node (`wording.py`, prompt in `prompts/`) only lets Claude reword the card and falls back
+  to the rules' words on any failure. Fake the model in tests (`tests/test_wording.py`).
 
 ## Testing
 
