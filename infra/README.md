@@ -12,7 +12,8 @@
   check) stay in EventBridge Scheduler and start `worker --agent <name> --team <team>`.
 - **Aurora PostgreSQL**: cards, inbox items, LangGraph checkpoints, Postgres Store (long-term memory),
   audit log. **OpenSearch**: search over the brain.
-- **Bedrock** for models; model IDs come from config, never hardcoded.
+- **Bedrock** for models (`AnthropicBedrockMantle`, `TEAMHUB_BEDROCK_MODEL_ID`); model IDs come from
+  config, never hardcoded. Never set `ANTHROPIC_API_KEY` in a deployed environment.
 
 IaC is not chosen yet (CDK vs Terraform); add it here when decided.
 

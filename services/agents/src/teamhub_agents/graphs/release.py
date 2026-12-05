@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from teamhub_shared import audit
 from teamhub_shared.connectors.fake import FakeSystems
+from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import (
     AgentName,
     Area,
@@ -28,6 +29,8 @@ from teamhub_shared.models import (
     ReviewRequest,
     Source,
 )
+
+from teamhub_agents.wording import reword
 
 AGENT = AgentName.release
 HISTORY = 6  # events shown on the card's timeline
@@ -98,7 +101,7 @@ def _apply(event: HubEvent) -> tuple[str | None, Signal | None, str, str]:
     return None, None, f"{event.type}", "neutral"
 
 
-def build_graph(systems: FakeSystems):
+def build_graph(systems: FakeSystems, llm: ClaudeJSON | None = None):
     def gather(state: ReleaseState) -> ReleaseState:
         thread = state["thread_id"]
         changes = [c for c in systems.upcoming_changes(state["team"]) if c.id == thread]
@@ -263,6 +266,11 @@ def build_graph(systems: FakeSystems):
             audit.record(AGENT, "propose", state["thread_id"], review.model_dump())
         return {"cards": [card], "review": review}
 
+    def write(state: ReleaseState) -> ReleaseState:
+        """Claude writes the card's words; urgency, gates and the review stay as decided."""
+        facts = {"change": state.get("change"), "signals": state.get("signals") or {}}
+        return {"cards": [reword(llm, AGENT, c, facts) for c in state.get("cards", [])]}
+
     def route(state: ReleaseState) -> str:
         return "review" if state.get("review") else END
 
@@ -281,9 +289,11 @@ def build_graph(systems: FakeSystems):
     g = StateGraph(ReleaseState)
     g.add_node("gather", gather)
     g.add_node("decide", decide)
+    g.add_node("write", write)
     g.add_node("review", review)
     g.add_edge(START, "gather")
     g.add_edge("gather", "decide")
-    g.add_conditional_edges("decide", route, ["review", END])
+    g.add_edge("decide", "write")
+    g.add_conditional_edges("write", route, ["review", END])
     g.add_edge("review", END)
     return g

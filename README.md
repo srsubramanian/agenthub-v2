@@ -22,5 +22,6 @@ and Release agents, read-only) builds on this; real connectors wait on the syste
 ## Design notes
 
 - [Event layer](docs/event-layer.md): how events wake agents (built locally; EventBridge + SQS in prod).
+- [Claude locally](docs/claude-locally.md): run the chat bar and agents on Claude with `ant auth login` or your own API key.
 - [Hub runner](docs/hub-runner.md): running allowlisted skills on a person's laptop (planned iteration).
 - [Prod validation](docs/prod-validation.md): running the Playwright prod regression suite on a local machine.

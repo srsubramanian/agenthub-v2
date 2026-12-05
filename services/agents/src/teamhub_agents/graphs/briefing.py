@@ -5,7 +5,10 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from teamhub_shared import audit
 from teamhub_shared.connectors.fake import FakeSystems
+from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import AgentName, Card, CardKind, Source
+
+from teamhub_agents.wording import reword
 
 AGENT = AgentName.briefing
 
@@ -17,7 +20,7 @@ class BriefingState(TypedDict, total=False):
     cards: list[Card]
 
 
-def build_graph(systems: FakeSystems):
+def build_graph(systems: FakeSystems, llm: ClaudeJSON | None = None):
     def gather(state: BriefingState) -> BriefingState:
         team = state["team"]
         facts = {
@@ -60,10 +63,17 @@ def build_graph(systems: FakeSystems):
         )
         return {"cards": [card]}
 
+    def write(state: BriefingState) -> BriefingState:
+        """Claude writes the card's words; the rules above already decided it."""
+        facts = {k: [x.model_dump(mode="json") for x in v] for k, v in state["facts"].items()}
+        return {"cards": [reword(llm, AGENT, c, facts) for c in state["cards"]]}
+
     g = StateGraph(BriefingState)
     g.add_node("gather", gather)
     g.add_node("decide", decide)
+    g.add_node("write", write)
     g.add_edge(START, "gather")
     g.add_edge("gather", "decide")
-    g.add_edge("decide", END)
+    g.add_edge("decide", "write")
+    g.add_edge("write", END)
     return g

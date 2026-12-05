@@ -18,6 +18,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 from teamhub_shared import audit
 from teamhub_shared.connectors.fake import FakeSystems
+from teamhub_shared.llm import ClaudeJSON
 from teamhub_shared.models import (
     AgentName,
     AgentReview,
@@ -54,7 +55,9 @@ class Dispatcher:
         ledger: WakeLedger,
         outbox: Outbox,
         registry: dict[AgentName, Callable] | None = None,
+        llm: ClaudeJSON | None = None,
     ) -> None:
+        self.llm = llm
         self.systems_for = systems_for
         self.checkpointer = checkpointer
         self.ledger = ledger
@@ -66,7 +69,7 @@ class Dispatcher:
         key = (agent, team)
         if key not in self._graphs:
             builder = self.registry[agent]
-            self._graphs[key] = builder(self.systems_for(team)).compile(
+            self._graphs[key] = builder(self.systems_for(team), self.llm).compile(
                 checkpointer=self.checkpointer
             )
         return self._graphs[key]

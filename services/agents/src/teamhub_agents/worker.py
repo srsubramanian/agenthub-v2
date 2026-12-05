@@ -26,6 +26,7 @@ from teamhub_shared import audit
 from teamhub_shared.config import get_settings
 from teamhub_shared.connectors.fake import demo_systems
 from teamhub_shared.events import EVENT_SOURCE, from_eventbridge
+from teamhub_shared.llm import make_llm
 from teamhub_shared.models import AgentName, AgentReview, HubEvent, ReviewRequest
 
 from teamhub_agents.dispatch import Dispatcher
@@ -104,10 +105,11 @@ def listen(dispatcher: Dispatcher, source: EventSource, once: bool = False) -> N
 
 def run(agent: AgentName, team: str, ref: str | None = None) -> dict:
     systems = demo_systems(team)  # TODO: real connectors once systems of record are confirmed
+    llm = make_llm(get_settings())  # None = the rules write the cards' words
     thread_id = thread_id_for(agent, team=team, ref=ref)
     config = {"configurable": {"thread_id": thread_id}}
     with persistence() as checkpointer:
-        graph = REGISTRY[agent](systems).compile(checkpointer=checkpointer)
+        graph = REGISTRY[agent](systems, llm).compile(checkpointer=checkpointer)
         return graph.invoke({"team": team, "thread_id": thread_id}, config)
 
 
@@ -129,7 +131,11 @@ def main(argv: list[str] | None = None) -> int:
         settings = get_settings()
         with persistence() as checkpointer, wake_ledger() as ledger:
             dispatcher = Dispatcher(
-                systems_for=systems_for, checkpointer=checkpointer, ledger=ledger, outbox=outbox
+                systems_for=systems_for,
+                checkpointer=checkpointer,
+                ledger=ledger,
+                outbox=outbox,
+                llm=make_llm(settings),  # None = the rules write the cards' words
             )
             if args.event:
                 results = dispatcher.handle(read_event(args.event))

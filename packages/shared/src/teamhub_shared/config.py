@@ -1,6 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from teamhub_shared.models import ValidationSchedule
@@ -12,7 +13,15 @@ class Settings(BaseSettings):
     env: str = "local"
     database_url: str | None = None  # None = in-memory stores (local/dev/tests)
     opensearch_url: str | None = None
-    bedrock_model_id: str | None = None
+    # Claude (teamhub_shared.llm). auto = Bedrock when a model ID is set, else the Anthropic API
+    # when ANTHROPIC_API_KEY is set and env is local, else no model (rules only). The Anthropic API
+    # is for local testing only: it is refused outside env=local.
+    model_provider: Literal["auto", "anthropic", "bedrock", "none"] = "auto"
+    bedrock_model_id: str | None = None  # e.g. anthropic.claude-opus-5-5
+    # Read from ANTHROPIC_API_KEY (no TEAMHUB_ prefix), in .env or the environment.
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+    anthropic_model: str = "claude-opus-5-5"
+    model_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     aws_region: str = "us-east-1"
     demo_data: bool = True  # seed made-up cards for one team; only honoured when env == "local"
     # Apply migrations/*.sql at API start-up. Fine locally; production runs them as a deploy step.
